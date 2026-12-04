@@ -11,7 +11,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "NODE_ENV=test node --test test/**/*.test.mjs",
-    "test:db": "node test/postgres-persistence.integration.mjs",
+    "test:db": "NODE_ENV=test node test/postgres-persistence.integration.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy"

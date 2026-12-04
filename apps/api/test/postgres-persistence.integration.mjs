@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../dist/modules/prisma/prisma.service.js';
 import { AuthService } from '../dist/modules/auth/auth.service.js';
+import { EmailService } from '../dist/modules/email/email.service.js';
 import { WorkspaceService } from '../dist/modules/workspace/workspace.service.js';
 import { CareerService } from '../dist/modules/career/career.service.js';
 import { JobsService } from '../dist/modules/jobs/jobs.service.js';
@@ -105,8 +106,10 @@ describe('PostgreSQL Runtime Persistence Integration Suite', async () => {
     await prismaService.onModuleInit();
     assert.equal(prismaService.isDatabaseConnected(), true, 'PrismaService must be connected to PostgreSQL');
 
+    const emailService = new EmailService();
+    emailService.setMockMode(true);
     workspaceService = new WorkspaceService(prismaService);
-    authService = new AuthService(prismaService, workspaceService);
+    authService = new AuthService(prismaService, workspaceService, emailService);
     careerService = new CareerService(prismaService);
     jobsService = new JobsService(prismaService);
     applicationsService = new ApplicationsService(prismaService, jobsService);
