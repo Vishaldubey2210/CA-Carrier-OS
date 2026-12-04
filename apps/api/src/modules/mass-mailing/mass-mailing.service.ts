@@ -1,9 +1,10 @@
-import { Injectable, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ServiceUnavailableException, Optional } from '@nestjs/common';
 import nodemailer, { Transporter } from 'nodemailer';
 import crypto, { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  CareerDomain,
   SmtpConfigInput,
   SmtpConfigRecord,
   MassMailingCampaignRequest,
@@ -11,14 +12,51 @@ import {
   MassMailingLogEntry,
   MassMailingRecipient,
 } from '@ca-career-os/shared';
+import { HrEmailHarvesterService, EmailDatabaseStats } from './hr-email-harvester.service.js';
+import { EmailVerifierService } from './email-verifier.service.js';
+import { IndiaDistrictCrawlerService } from './india-district-crawler.service.js';
+
+export interface MailAccountQuota {
+  userEmail: string;
+  accountType: 'STUDENT' | 'PROFESSIONAL';
+  isStudentVerified: boolean;
+  universityEmail?: string;
+  studentIdCardUrl?: string;
+  dailyFreeLimit: number;
+  dailyFreeUsed: number;
+  dailyFreeRemaining: number;
+  dailyDate: string;
+  costPerEmailInr: number;
+  paidCreditsInr: number;
+}
+
+export interface BounceCreditReport {
+  id: string;
+  userEmail: string;
+  failedEmails: string[];
+  reason: string;
+  screenshotDataUrl?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  refundedCreditsInr: number;
+  createdAt: string;
+  reviewedAt?: string;
+  adminNote?: string;
+}
 
 @Injectable()
 export class MassMailingService {
   private readonly logger = new Logger(MassMailingService.name);
   private cachedFirms: MassMailingRecipient[] | null = null;
+  private accountQuotas = new Map<string, MailAccountQuota>();
+  private bounceReports: BounceCreditReport[] = [];
 
-  constructor() {
+  constructor(
+    @Optional() private readonly hrHarvester?: HrEmailHarvesterService,
+    @Optional() private readonly emailVerifier?: EmailVerifierService,
+    @Optional() private readonly indiaCrawler?: IndiaDistrictCrawlerService
+  ) {
     this.ensureDataDir();
+    this.loadQuotasAndBounces();
   }
 
   private getUnifiedDataDir(): string {
@@ -287,20 +325,75 @@ export class MassMailingService {
   }
 
   /**
-   * Load and cache recipient CA firms from 5,000 CA firms CSV
+   * Load and cache recipient firms + harvested multi-domain HR/startup emails
    */
   public getTargetFirms(options?: {
     search?: string;
     region?: string;
     city?: string;
     category?: string;
+    domain?: string;
+    state?: string;
+    district?: string;
     limit?: number;
   }): { total: number; firms: MassMailingRecipient[] } {
     if (!this.cachedFirms) {
       this.cachedFirms = this.loadFirmsFromCsv();
     }
 
-    let result = [...this.cachedFirms];
+    const domainFilter = options?.domain && options.domain !== 'ALL' ? options.domain : undefined;
+
+    // 0. Pan-India State/District crawled small agencies & companies
+    const indiaContacts: Array<MassMailingRecipient & { domain?: string }> = [];
+    if (this.indiaCrawler) {
+      const indiaRes = this.indiaCrawler.listCompanies({
+        state: options?.state,
+        district: options?.district,
+        domain: domainFilter,
+        limit: 500,
+      });
+      for (const comp of indiaRes.companies) {
+        for (const em of comp.verifiedEmails) {
+          indiaContacts.push({
+            firmName: comp.companyName,
+            email: em,
+            primaryCity: `${comp.district}, ${comp.state}`,
+            region: comp.state,
+            category: `${comp.orgType} • ${comp.domain}`,
+            domain: comp.domain,
+            frn: comp.careerPageUrl || comp.website || comp.source,
+          });
+        }
+      }
+    }
+
+    // 1. Multi-domain harvested HR/startup emails
+    const harvestedContacts = (this.hrHarvester?.getHarvestedContacts(domainFilter) || []).map((c) => ({
+      firmName: c.firmName,
+      email: c.email,
+      primaryCity: c.primaryCity,
+      region: 'GLOBAL',
+      category: `${c.domain} • ${c.category}`,
+      domain: c.domain,
+      frn: c.source,
+    }));
+
+    // 2. CA firms CSV (belongs to FINANCE_CA domain)
+    const includeCsv = (!domainFilter || domainFilter === CareerDomain.FINANCE_CA) && (!options?.state || options.state === 'ALL');
+    const csvContacts = includeCsv
+      ? this.cachedFirms.map((f) => ({ ...f, domain: CareerDomain.FINANCE_CA }))
+      : [];
+
+    // Deduplicate by email across all pools
+    const seenEmails = new Set<string>();
+    let result: Array<MassMailingRecipient & { domain?: string }> = [];
+    for (const item of [...indiaContacts, ...harvestedContacts, ...csvContacts]) {
+      const key = item.email.trim().toLowerCase();
+      if (!seenEmails.has(key)) {
+        seenEmails.add(key);
+        result.push(item);
+      }
+    }
 
     if (options?.region && options.region !== 'ALL') {
       result = result.filter((f) => f.region === options.region);
@@ -332,6 +425,32 @@ export class MassMailingService {
       total,
       firms: result.slice(0, limit),
     };
+  }
+
+  public getEmailStats(): EmailDatabaseStats {
+    if (!this.cachedFirms) {
+      this.cachedFirms = this.loadFirmsFromCsv();
+    }
+    const uniqueCsvEmails = new Set(this.cachedFirms.map((f) => f.email.trim().toLowerCase())).size;
+    if (this.hrHarvester) {
+      return this.hrHarvester.getStats(uniqueCsvEmails, this.cachedFirms.length);
+    }
+    return {
+      totalUniqueEmails: uniqueCsvEmails,
+      csvUniqueEmails: uniqueCsvEmails,
+      harvestedMultiDomainEmails: 0,
+      rejectedInvalidCount: 0,
+      byDomain: { [CareerDomain.FINANCE_CA]: uniqueCsvEmails },
+      lastHarvestAt: null,
+      harvesterActive24x7: false,
+    };
+  }
+
+  public async triggerHarvestNow() {
+    if (!this.hrHarvester) {
+      return { added: 0, totalHarvested: 0, timestamp: new Date().toISOString() };
+    }
+    return await this.hrHarvester.run24x7Harvest();
   }
 
   private loadFirmsFromCsv(): MassMailingRecipient[] {
@@ -499,6 +618,22 @@ export class MassMailingService {
     for (let i = 0; i < recipients.length; i++) {
       const recipient = recipients[i];
       const indexNum = i + 1;
+
+      if (this.emailVerifier) {
+        const vCheck = await this.emailVerifier.verifyEmail(recipient.email);
+        if (vCheck.verificationStatus !== 'SAFE_TO_SEND' && vCheck.verificationStatus !== 'RISKY_CATCH_ALL') {
+          totalFailed++;
+          logs.push({
+            id: randomUUID(),
+            timestamp: new Date().toLocaleTimeString('en-IN'),
+            level: 'ERROR',
+            recipientEmail: recipient.email,
+            firmName: recipient.firmName,
+            message: `[${indexNum}/${recipients.length}] Blocked by Email Verifier (${vCheck.verificationStatus}): ${vCheck.verificationReason}`,
+          });
+          continue;
+        }
+      }
       const personalizedSubject = this.personalizeText(req.subject, recipient, req.candidateDetails);
       const personalizedBody = this.personalizeText(req.bodyTemplate, recipient, req.candidateDetails);
 
@@ -544,6 +679,9 @@ export class MassMailingService {
         });
       } catch (err: any) {
         totalFailed++;
+        if (this.emailVerifier && /(550|not found|does not exist|no such user|invalid recipient)/i.test(err?.message || '')) {
+          this.emailVerifier.markEmailBounced(recipient.email, err.message);
+        }
         this.logger.error(`Failed to send to ${recipient.email}: ${err.message}`);
         logs.push({
           id: randomUUID(),
@@ -560,6 +698,9 @@ export class MassMailingService {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
+
+    // Track daily free quota / credit usage
+    this.recordMailsUsed(smtpUser || 'default', totalSent);
 
     const completedAt = new Date().toISOString();
 
@@ -581,5 +722,202 @@ export class MassMailingService {
       completedAt,
       logs,
     };
+  }
+
+  private getQuotasPath(): string {
+    return path.join(this.getUnifiedDataDir(), 'mail_accounts_credits.json');
+  }
+
+  private getBouncesPath(): string {
+    return path.join(this.getUnifiedDataDir(), 'bounce_reports.json');
+  }
+
+  private loadQuotasAndBounces(): void {
+    try {
+      if (fs.existsSync(this.getQuotasPath())) {
+        const parsed = JSON.parse(fs.readFileSync(this.getQuotasPath(), 'utf-8'));
+        for (const [k, v] of Object.entries(parsed || {})) {
+          this.accountQuotas.set(k.toLowerCase(), v as MailAccountQuota);
+        }
+      }
+      if (fs.existsSync(this.getBouncesPath())) {
+        const list = JSON.parse(fs.readFileSync(this.getBouncesPath(), 'utf-8'));
+        if (Array.isArray(list)) this.bounceReports = list;
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  private saveQuotas(): void {
+    try {
+      fs.writeFileSync(
+        this.getQuotasPath(),
+        JSON.stringify(Object.fromEntries(this.accountQuotas.entries()), null, 2),
+        'utf-8'
+      );
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  private saveBounces(): void {
+    try {
+      fs.writeFileSync(this.getBouncesPath(), JSON.stringify(this.bounceReports, null, 2), 'utf-8');
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  private isUniversityEmail(email?: string): boolean {
+    if (!email) return false;
+    const lower = email.toLowerCase();
+    return /\.(edu|edu\.in|ac\.in|ac\.uk|edu\.au)$/.test(lower);
+  }
+
+  public getAccountQuota(rawEmail?: string): MailAccountQuota {
+    const key = (rawEmail || this.getSavedSmtpConfig()?.email || 'default').trim().toLowerCase();
+    const today = new Date().toISOString().slice(0, 10);
+    let q = this.accountQuotas.get(key);
+
+    if (!q) {
+      const isStudent = this.isUniversityEmail(key);
+      q = {
+        userEmail: key,
+        accountType: isStudent ? 'STUDENT' : 'PROFESSIONAL',
+        isStudentVerified: isStudent,
+        universityEmail: isStudent ? key : undefined,
+        dailyFreeLimit: isStudent ? 25 : 20,
+        dailyFreeUsed: 0,
+        dailyFreeRemaining: isStudent ? 25 : 20,
+        dailyDate: today,
+        costPerEmailInr: isStudent ? 0.5 : 1.0,
+        paidCreditsInr: 0,
+      };
+      this.accountQuotas.set(key, q);
+    }
+
+    if (q.dailyDate !== today) {
+      q.dailyDate = today;
+      q.dailyFreeUsed = 0;
+    }
+    q.dailyFreeLimit = q.accountType === 'STUDENT' ? 25 : 20;
+    q.costPerEmailInr = q.accountType === 'STUDENT' ? 0.5 : 1.0;
+    q.dailyFreeRemaining = Math.max(0, q.dailyFreeLimit - q.dailyFreeUsed);
+    return q;
+  }
+
+  public updateStudentProfile(input: {
+    userEmail: string;
+    accountType: 'STUDENT' | 'PROFESSIONAL';
+    universityEmail?: string;
+    studentIdCardUrl?: string;
+  }): MailAccountQuota {
+    const key = (input.userEmail || 'default').trim().toLowerCase();
+    const q = this.getAccountQuota(key);
+    const verifiedUni = this.isUniversityEmail(input.universityEmail) || this.isUniversityEmail(key);
+    const hasIdCard = Boolean(input.studentIdCardUrl && input.studentIdCardUrl.trim().length > 10);
+
+    q.accountType = input.accountType;
+    q.universityEmail = input.universityEmail || q.universityEmail;
+    q.studentIdCardUrl = input.studentIdCardUrl || q.studentIdCardUrl;
+    q.isStudentVerified = input.accountType === 'STUDENT' && (verifiedUni || hasIdCard);
+    q.dailyFreeLimit = q.accountType === 'STUDENT' ? 25 : 20;
+    q.costPerEmailInr = q.accountType === 'STUDENT' ? 0.5 : 1.0;
+    q.dailyFreeRemaining = Math.max(0, q.dailyFreeLimit - q.dailyFreeUsed);
+
+    this.accountQuotas.set(key, q);
+    this.saveQuotas();
+    return q;
+  }
+
+  private recordMailsUsed(userEmail: string, count: number): void {
+    if (count <= 0) return;
+    const q = this.getAccountQuota(userEmail);
+    const freeLeft = Math.max(0, q.dailyFreeLimit - q.dailyFreeUsed);
+    const usedFromFree = Math.min(freeLeft, count);
+    const usedFromPaid = Math.max(0, count - usedFromFree);
+    q.dailyFreeUsed += usedFromFree;
+    q.dailyFreeRemaining = Math.max(0, q.dailyFreeLimit - q.dailyFreeUsed);
+    if (usedFromPaid > 0) {
+      q.paidCreditsInr = Math.max(0, Number((q.paidCreditsInr - usedFromPaid * q.costPerEmailInr).toFixed(2)));
+    }
+    this.accountQuotas.set(q.userEmail, q);
+    this.saveQuotas();
+  }
+
+  public submitBounceReport(input: {
+    userEmail: string;
+    failedEmails: string[];
+    reason: string;
+    screenshotDataUrl?: string;
+  }): BounceCreditReport {
+    const cleanEmails = Array.from(
+      new Set(
+        (input.failedEmails || [])
+          .map((e) => e.trim().toLowerCase())
+          .filter((e) => e.includes('@'))
+      )
+    );
+    if (cleanEmails.length === 0) {
+      throw new BadRequestException('Please provide at least one valid failed email address.');
+    }
+
+    const report: BounceCreditReport = {
+      id: randomUUID(),
+      userEmail: (input.userEmail || 'default').trim().toLowerCase(),
+      failedEmails: cleanEmails,
+      reason: input.reason || 'Address not found / SMTP bounce',
+      screenshotDataUrl: input.screenshotDataUrl,
+      status: 'PENDING',
+      refundedCreditsInr: 0,
+      createdAt: new Date().toISOString(),
+    };
+    this.bounceReports.unshift(report);
+    this.saveBounces();
+    return report;
+  }
+
+  public listBounceReports(): BounceCreditReport[] {
+    return this.bounceReports;
+  }
+
+  public reviewBounceReport(
+    reportId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    adminNote?: string
+  ): BounceCreditReport {
+    const report = this.bounceReports.find((r) => r.id === reportId);
+    if (!report) {
+      throw new BadRequestException('Bounce report not found.');
+    }
+    if (report.status !== 'PENDING') {
+      return report;
+    }
+
+    report.status = decision;
+    report.reviewedAt = new Date().toISOString();
+    report.adminNote = adminNote;
+
+    if (decision === 'APPROVED') {
+      const q = this.getAccountQuota(report.userEmail);
+      const refundAmount = Number((report.failedEmails.length * q.costPerEmailInr).toFixed(2));
+      report.refundedCreditsInr = refundAmount;
+      q.paidCreditsInr = Number((q.paidCreditsInr + refundAmount).toFixed(2));
+      q.dailyFreeUsed = Math.max(0, q.dailyFreeUsed - report.failedEmails.length);
+      q.dailyFreeRemaining = Math.max(0, q.dailyFreeLimit - q.dailyFreeUsed);
+      this.accountQuotas.set(q.userEmail, q);
+      this.saveQuotas();
+
+      // Permanently blacklist bounced emails so no user hits them again
+      if (this.emailVerifier) {
+        for (const badEmail of report.failedEmails) {
+          this.emailVerifier.markEmailBounced(badEmail, report.reason);
+        }
+      }
+    }
+
+    this.saveBounces();
+    return report;
   }
 }

@@ -1,0 +1,410 @@
+[
+  {
+    "host": "razorpay.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/razorpay/jobs?content=true",
+    "companyName": "Razorpay"
+  },
+  {
+    "host": "cred.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/cred/jobs?content=true",
+    "companyName": "Cred"
+  },
+  {
+    "host": "meesho.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/meesho/jobs?content=true",
+    "companyName": "Meesho"
+  },
+  {
+    "host": "stripe.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true",
+    "companyName": "Stripe"
+  },
+  {
+    "host": "figma.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/figma/jobs?content=true",
+    "companyName": "Figma"
+  },
+  {
+    "host": "airbnb.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs?content=true",
+    "companyName": "Airbnb"
+  },
+  {
+    "host": "coinbase.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/coinbase/jobs?content=true",
+    "companyName": "Coinbase"
+  },
+  {
+    "host": "databricks.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs?content=true",
+    "companyName": "Databricks"
+  },
+  {
+    "host": "postman.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/postman/jobs?content=true",
+    "companyName": "Postman"
+  },
+  {
+    "host": "browserstack.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/browserstack/jobs?content=true",
+    "companyName": "Browserstack"
+  },
+  {
+    "host": "chargebee.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/chargebee/jobs?content=true",
+    "companyName": "Chargebee"
+  },
+  {
+    "host": "atlan.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/atlan/jobs?content=true",
+    "companyName": "Atlan"
+  },
+  {
+    "host": "clevertap.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/clevertap/jobs?content=true",
+    "companyName": "Clevertap"
+  },
+  {
+    "host": "moengage.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/moengage/jobs?content=true",
+    "companyName": "Moengage"
+  },
+  {
+    "host": "druva.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/druva/jobs?content=true",
+    "companyName": "Druva"
+  },
+  {
+    "host": "rubrik.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/rubrik/jobs?content=true",
+    "companyName": "Rubrik"
+  },
+  {
+    "host": "gitlab.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/gitlab/jobs?content=true",
+    "companyName": "Gitlab"
+  },
+  {
+    "host": "canonical.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/canonical/jobs?content=true",
+    "companyName": "Canonical"
+  },
+  {
+    "host": "automattic.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/automattic/jobs?content=true",
+    "companyName": "Automattic"
+  },
+  {
+    "host": "elastic.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/elastic/jobs?content=true",
+    "companyName": "Elastic"
+  },
+  {
+    "host": "hashicorp.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/hashicorp/jobs?content=true",
+    "companyName": "Hashicorp"
+  },
+  {
+    "host": "datadog.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/datadog/jobs?content=true",
+    "companyName": "Datadog"
+  },
+  {
+    "host": "cloudflare.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs?content=true",
+    "companyName": "Cloudflare"
+  },
+  {
+    "host": "twilio.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/twilio/jobs?content=true",
+    "companyName": "Twilio"
+  },
+  {
+    "host": "okta.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/okta/jobs?content=true",
+    "companyName": "Okta"
+  },
+  {
+    "host": "dropbox.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/dropbox/jobs?content=true",
+    "companyName": "Dropbox"
+  },
+  {
+    "host": "pinterest.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/pinterest/jobs?content=true",
+    "companyName": "Pinterest"
+  },
+  {
+    "host": "reddit.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/reddit/jobs?content=true",
+    "companyName": "Reddit"
+  },
+  {
+    "host": "discord.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/discord/jobs?content=true",
+    "companyName": "Discord"
+  },
+  {
+    "host": "duolingo.greenhouse.io",
+    "atsType": "GREENHOUSE",
+    "feedUrl": "https://boards-api.greenhouse.io/v1/boards/duolingo/jobs?content=true",
+    "companyName": "Duolingo"
+  },
+  {
+    "host": "lever.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/lever?mode=json",
+    "companyName": "Lever"
+  },
+  {
+    "host": "netflix.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/netflix?mode=json",
+    "companyName": "Netflix"
+  },
+  {
+    "host": "palantir.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/palantir?mode=json",
+    "companyName": "Palantir"
+  },
+  {
+    "host": "plaid.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/plaid?mode=json",
+    "companyName": "Plaid"
+  },
+  {
+    "host": "ramp.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/ramp?mode=json",
+    "companyName": "Ramp"
+  },
+  {
+    "host": "rippling.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/rippling?mode=json",
+    "companyName": "Rippling"
+  },
+  {
+    "host": "brex.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/brex?mode=json",
+    "companyName": "Brex"
+  },
+  {
+    "host": "gusto.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/gusto?mode=json",
+    "companyName": "Gusto"
+  },
+  {
+    "host": "webflow.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/webflow?mode=json",
+    "companyName": "Webflow"
+  },
+  {
+    "host": "retool.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/retool?mode=json",
+    "companyName": "Retool"
+  },
+  {
+    "host": "airtable.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/airtable?mode=json",
+    "companyName": "Airtable"
+  },
+  {
+    "host": "miro.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/miro?mode=json",
+    "companyName": "Miro"
+  },
+  {
+    "host": "loom.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/loom?mode=json",
+    "companyName": "Loom"
+  },
+  {
+    "host": "coursera.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/coursera?mode=json",
+    "companyName": "Coursera"
+  },
+  {
+    "host": "udemy.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/udemy?mode=json",
+    "companyName": "Udemy"
+  },
+  {
+    "host": "spotify.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/spotify?mode=json",
+    "companyName": "Spotify"
+  },
+  {
+    "host": "upwork.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/upwork?mode=json",
+    "companyName": "Upwork"
+  },
+  {
+    "host": "fiverr.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/fiverr?mode=json",
+    "companyName": "Fiverr"
+  },
+  {
+    "host": "toptal.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/toptal?mode=json",
+    "companyName": "Toptal"
+  },
+  {
+    "host": "andela.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/andela?mode=json",
+    "companyName": "Andela"
+  },
+  {
+    "host": "deel.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/deel?mode=json",
+    "companyName": "Deel"
+  },
+  {
+    "host": "remote.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/remote?mode=json",
+    "companyName": "Remote"
+  },
+  {
+    "host": "oyster.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/oyster?mode=json",
+    "companyName": "Oyster"
+  },
+  {
+    "host": "deel-agency.lever.co",
+    "atsType": "LEVER",
+    "feedUrl": "https://api.lever.co/v0/postings/deel-agency?mode=json",
+    "companyName": "Deel-agency"
+  },
+  {
+    "host": "linear.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/linear",
+    "companyName": "Linear"
+  },
+  {
+    "host": "vercel.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/vercel",
+    "companyName": "Vercel"
+  },
+  {
+    "host": "replit.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/replit",
+    "companyName": "Replit"
+  },
+  {
+    "host": "perplexity.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/perplexity",
+    "companyName": "Perplexity"
+  },
+  {
+    "host": "openai.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/openai",
+    "companyName": "Openai"
+  },
+  {
+    "host": "anthropic.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/anthropic",
+    "companyName": "Anthropic"
+  },
+  {
+    "host": "cursor.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/cursor",
+    "companyName": "Cursor"
+  },
+  {
+    "host": "supabase.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/supabase",
+    "companyName": "Supabase"
+  },
+  {
+    "host": "posthog.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/posthog",
+    "companyName": "Posthog"
+  },
+  {
+    "host": "raycast.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/raycast",
+    "companyName": "Raycast"
+  },
+  {
+    "host": "dub.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/dub",
+    "companyName": "Dub"
+  },
+  {
+    "host": "cal.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/cal",
+    "companyName": "Cal"
+  },
+  {
+    "host": "resend.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/resend",
+    "companyName": "Resend"
+  },
+  {
+    "host": "ashby.ashbyhq.com",
+    "atsType": "ASHBY",
+    "feedUrl": "https://api.ashbyhq.com/posting-api/job-board/ashby",
+    "companyName": "Ashby"
+  }
+]

@@ -1,0 +1,167 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  width: 350px;
+  background: #f8f9fb;
+  color: #09090b;
+}
+
+.container {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.logo-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: #09090b;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.header p {
+  margin: 0;
+  font-size: 11px;
+  color: #52525b;
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.badge-idle {
+  background: #e4e4e7;
+  color: #3f3f46;
+}
+
+.badge-ok {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.card-title {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #52525b;
+  margin: 6px 0 3px;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #d4d4d8;
+  border-radius: 7px;
+  font-size: 12px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: #09090b;
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #059669;
+  color: #ffffff;
+}
+
+.btn-dark {
+  background: #09090b;
+  color: #ffffff;
+}
+
+.btn-outline {
+  background: #ffffff;
+  color: #09090b;
+  border-color: #d4d4d8;
+  width: auto;
+}
+
+.meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #52525b;
+}
+
+.meta-grid strong {
+  color: #09090b;
+}
+
+.result-msg {
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: #3f3f46;
+}
+
+.hidden {
+  display: none;
+}
+

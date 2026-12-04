@@ -6,6 +6,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
   CandidateProfileData,
   CandidateProfileInput,
@@ -34,15 +36,66 @@ interface InMemoryRoadmap {
   generatedAt: string;
 }
 
+export interface UniversalCareerExtras {
+  primaryDomain?: string;
+  headlineRole?: string;
+  degree?: string;
+  phone?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
+  projects?: Array<{ title: string; description?: string; skills?: string; url?: string }>;
+}
+
 @Injectable()
 export class CareerService {
   private readonly logger = new Logger(CareerService.name);
 
   // In-memory fallback stores
-  private readonly memProfiles = new Map<string, CandidateProfileData>(); // userId -> profile
+  private readonly memProfiles = new Map<string, CandidateProfileData & UniversalCareerExtras>(); // userId -> profile
   private readonly memRoadmaps = new Map<string, InMemoryRoadmap>(); // candidateProfileId -> roadmap
+  private readonly universalMeta = new Map<string, UniversalCareerExtras>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {
+    this.loadUniversalMetaFromDisk();
+  }
+
+  private getUniversalMetaPath(): string {
+    const candidates = [
+      path.resolve(process.cwd(), 'data'),
+      path.resolve(process.cwd(), '..', 'data'),
+      path.resolve(process.cwd(), '..', '..', 'data'),
+    ];
+    for (const d of candidates) {
+      if (fs.existsSync(d)) return path.join(d, 'universal_profiles.json');
+    }
+    return path.resolve(process.cwd(), 'data', 'universal_profiles.json');
+  }
+
+  private loadUniversalMetaFromDisk(): void {
+    try {
+      const file = this.getUniversalMetaPath();
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+        for (const [uid, val] of Object.entries(parsed || {})) {
+          this.universalMeta.set(uid, val as UniversalCareerExtras);
+        }
+      }
+    } catch {
+      // Ignore corrupt/missing file on startup
+    }
+  }
+
+  private persistUniversalMeta(userId: string, extras: UniversalCareerExtras): void {
+    this.universalMeta.set(userId, extras);
+    try {
+      const file = this.getUniversalMetaPath();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(Object.fromEntries(this.universalMeta.entries()), null, 2), 'utf-8');
+    } catch {
+      // Non-fatal in read-only environments
+    }
+  }
 
   /**
    * Get candidate profile for user in their personal workspace
@@ -82,16 +135,17 @@ export class CareerService {
       };
 
       profileData.profileCompletionPct = calculateProfileCompletion(profileData);
-      return profileData;
+      return { ...profileData, ...(this.universalMeta.get(userId) || {}) };
     } else {
       const mem = this.memProfiles.get(userId);
       if (!mem) {
         const initial = this.createDefaultProfile(userId, workspaceId);
-        this.memProfiles.set(userId, initial);
-        return initial;
+        const enriched = { ...initial, ...(this.universalMeta.get(userId) || {}) };
+        this.memProfiles.set(userId, enriched);
+        return enriched;
       }
       mem.profileCompletionPct = calculateProfileCompletion(mem);
-      return mem;
+      return { ...mem, ...(this.universalMeta.get(userId) || {}) };
     }
   }
 
@@ -104,6 +158,17 @@ export class CareerService {
     rawInput: CandidateProfileInput
   ): Promise<CandidateProfileData> {
     const input = CandidateProfileInputSchema.parse(rawInput);
+    const extras: UniversalCareerExtras = {
+      primaryDomain: input.primaryDomain,
+      headlineRole: input.headlineRole,
+      degree: input.degree,
+      phone: input.phone,
+      linkedinUrl: input.linkedinUrl,
+      githubUrl: input.githubUrl,
+      portfolioUrl: input.portfolioUrl,
+      projects: input.projects || [],
+    };
+    this.persistUniversalMeta(userId, extras);
     const completionPct = calculateProfileCompletion({
       ...input,
       userId,
@@ -188,11 +253,12 @@ export class CareerService {
         summary: upserted.summary,
         profileCompletionPct: completionPct,
         updatedAt: upserted.updatedAt.toISOString(),
+        ...extras,
       };
     } else {
       const existing = this.memProfiles.get(userId);
       const profileId = existing?.id || randomUUID();
-      const updated: CandidateProfileData = {
+      const updated: CandidateProfileData & UniversalCareerExtras = {
         id: profileId,
         userId,
         workspaceId,
@@ -213,6 +279,7 @@ export class CareerService {
         summary: input.summary || null,
         profileCompletionPct: completionPct,
         updatedAt: new Date().toISOString(),
+        ...extras,
       };
       this.memProfiles.set(userId, updated);
       return updated;

@@ -194,7 +194,7 @@ function VerifyEmailContent() {
           }}
         >
           <ShieldCheck size={14} color="#10b981" />
-          <span>ICAI Compliant Sovereign Account Verification</span>
+          <span>EZapply Verified Account Security</span>
         </div>
       </div>
     </div>

@@ -1,6 +1,9 @@
 import { Logger } from '@nestjs/common';
 import {
   CAPathway,
+  CareerDomain,
+  getCareerDomainDefinition,
+  inferCareerDomainFromText,
   JobOpportunityType,
   JobSourceStatus,
   WorkArrangement,
@@ -21,6 +24,7 @@ export interface XmlFeedSourceConfig {
   defaultCompany?: string;
   defaultCity?: string;
   defaultPathway?: CAPathway;
+  defaultDomain?: CareerDomain;
 }
 
 export class XmlFeedConnector implements JobConnector {
@@ -45,8 +49,139 @@ export class XmlFeedConnector implements JobConnector {
     return this.userAgents[idx];
   }
 
-  // Configured authentic live XML/RSS feeds for Chartered Accountants, Finance & Accounting
+  // Configured authentic live XML/RSS feeds across all global career domains
   private feedSources: XmlFeedSourceConfig[] = [
+    // Engineering & Tech
+    {
+      id: 'weworkremotely-all',
+      name: 'We Work Remotely Global RSS',
+      feedUrl: 'https://weworkremotely.com/remote-jobs.rss',
+      defaultCompany: 'Remote Tech Employer',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'remoteok-rss',
+      name: 'RemoteOK Global Tech RSS',
+      feedUrl: 'https://remoteok.com/remote-jobs.rss',
+      defaultCompany: 'Global Remote Company',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'himalayas-rss',
+      name: 'Himalayas Remote Startup Jobs RSS',
+      feedUrl: 'https://himalayas.app/jobs/rss',
+      defaultCompany: 'Remote Startup',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'remotive-rss',
+      name: 'Remotive Software & Tech RSS',
+      feedUrl: 'https://remotive.com/remote-jobs/feed',
+      defaultCompany: 'Remote Employer',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'python-org-rss',
+      name: 'Python.org Official Jobs RSS',
+      feedUrl: 'https://www.python.org/jobs/feed/rss/',
+      defaultCompany: 'Python Engineering Team',
+      defaultCity: 'Global / Remote',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'larajobs-rss',
+      name: 'LaraJobs PHP & Laravel RSS',
+      feedUrl: 'https://larajobs.com/feed',
+      defaultCompany: 'Software Studio',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'hn-whoishiring-rss',
+      name: 'Hacker News Who Is Hiring RSS',
+      feedUrl: 'https://hnrss.org/whoishiring/jobs',
+      defaultCompany: 'YC / Startup Employer',
+      defaultCity: 'Global / Remote',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    {
+      id: 'nodesk-xml',
+      name: 'NoDesk Remote Global Jobs XML',
+      feedUrl: 'https://nodesk.co/remote-jobs/index.xml',
+      defaultCompany: 'Distributed Company',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.ENGINEERING_TECH,
+    },
+    // Design & Media
+    {
+      id: 'weworkremotely-design',
+      name: 'We Work Remotely Design RSS',
+      feedUrl: 'https://weworkremotely.com/categories/remote-design-jobs.rss',
+      defaultCompany: 'Design-Led Studio',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.DESIGN_MEDIA,
+    },
+    {
+      id: 'wordpress-jobs-rss',
+      name: 'WordPress Design & Dev Jobs RSS',
+      feedUrl: 'https://jobs.wordpress.net/feed/',
+      defaultCompany: 'Digital Agency',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.DESIGN_MEDIA,
+    },
+    // Business, Management & Marketing
+    {
+      id: 'weworkremotely-mgmt-fin',
+      name: 'We Work Remotely Management & Finance RSS',
+      feedUrl: 'https://weworkremotely.com/categories/remote-management-and-finance-jobs.rss',
+      defaultCompany: 'Global Enterprise',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CORP_FIN,
+      defaultDomain: CareerDomain.BUSINESS_MANAGEMENT,
+    },
+    {
+      id: 'jobicy-worldwide-feed',
+      name: 'Jobicy Worldwide Multi-Domain RSS/XML',
+      feedUrl: 'https://jobicy.com/?feed=job_feed',
+      defaultCompany: 'Global Remote Employer',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.BUSINESS_MANAGEMENT,
+    },
+    {
+      id: 'jobicy-marketing-feed',
+      name: 'Jobicy Marketing & Growth RSS/XML',
+      feedUrl: 'https://jobicy.com/?feed=job_feed&tag=marketing',
+      defaultCompany: 'Growth & Marketing Team',
+      defaultCity: 'Remote / Global',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.BUSINESS_MANAGEMENT,
+    },
+    // Public Sector, Policy & Global NGOs
+    {
+      id: 'reliefweb-ngo-xml',
+      name: 'ReliefWeb UN & NGO Global Jobs RSS',
+      feedUrl: 'https://reliefweb.int/jobs/rss.xml',
+      defaultCompany: 'UN / International NGO',
+      defaultCity: 'Global / Field',
+      defaultPathway: CAPathway.CONSULTING,
+      defaultDomain: CareerDomain.PUBLIC_SECTOR_GLOBAL,
+    },
+    // Finance, Accounting & CA
     {
       id: 'jobicy-finance-feed',
       name: 'Jobicy Global Finance & Planning RSS/XML',
@@ -54,6 +189,7 @@ export class XmlFeedConnector implements JobConnector {
       defaultCompany: 'Verified Enterprise Employer',
       defaultCity: 'Remote / Global',
       defaultPathway: CAPathway.FPA,
+      defaultDomain: CareerDomain.FINANCE_CA,
     },
     {
       id: 'jobicy-accounting-feed',
@@ -62,30 +198,16 @@ export class XmlFeedConnector implements JobConnector {
       defaultCompany: 'Corporate Assurance Practice',
       defaultCity: 'Remote / Global',
       defaultPathway: CAPathway.AUDIT,
+      defaultDomain: CareerDomain.FINANCE_CA,
     },
     {
       id: 'jobicy-internship-feed',
-      name: 'Jobicy Global Accounting & Finance Internships/Trainees RSS/XML',
+      name: 'Jobicy Global Internships & Trainees RSS/XML',
       feedUrl: 'https://jobicy.com/?feed=job_feed&tag=internship',
-      defaultCompany: 'Verified Trainee / Apprenticeship Employer',
+      defaultCompany: 'Verified Trainee Employer',
       defaultCity: 'Remote / Global',
       defaultPathway: CAPathway.AUDIT,
-    },
-    {
-      id: 'yubhub-finance-xml',
-      name: 'YubHub Global Finance RSS/XML Feed',
-      feedUrl: 'https://feeds.yubhub.co/facet/category/finance.xml',
-      defaultCompany: 'Verified Financial Practice',
-      defaultCity: 'Remote / Global',
-      defaultPathway: CAPathway.FPA,
-    },
-    {
-      id: 'yubhub-finance-rss',
-      name: 'YubHub Global Finance RSS Feed',
-      feedUrl: 'https://feeds.yubhub.co/facet/category/finance.rss',
-      defaultCompany: 'Accounting & Advisory Services',
-      defaultCity: 'Remote / Global',
-      defaultPathway: CAPathway.AUDIT,
+      defaultDomain: CareerDomain.FINANCE_CA,
     },
   ];
 
@@ -120,15 +242,19 @@ export class XmlFeedConnector implements JobConnector {
           }
         }
       } else {
+        const existingUrls = new Set(this.feedSources.map((f) => f.feedUrl.toLowerCase()));
         const urls = customFeeds.split(',').map((u) => u.trim()).filter(Boolean);
         urls.forEach((url, idx) => {
-          this.feedSources.push({
-            id: `custom-feed-${idx + 1}`,
-            name: `Custom XML Portal ${idx + 1}`,
-            feedUrl: url,
-            defaultCity: 'Pan-India / Remote',
-            defaultPathway: CAPathway.AUDIT,
-          });
+          if (!existingUrls.has(url.toLowerCase())) {
+            existingUrls.add(url.toLowerCase());
+            this.feedSources.push({
+              id: `custom-feed-${idx + 1}`,
+              name: `Configured XML Portal ${idx + 1}`,
+              feedUrl: url,
+              defaultCity: 'Remote / Global',
+              defaultPathway: CAPathway.CONSULTING,
+            });
+          }
         });
       }
       this.logger.log(`Loaded custom job XML feed configurations (Total sources: ${this.feedSources.length}).`);
@@ -319,6 +445,9 @@ export class XmlFeedConnector implements JobConnector {
       if (!rawTitle) continue;
 
       const title = this.cleanXmlText(rawTitle);
+      if (!title || title.length < 3 || /^(test|dummy|sample|n\/a|untitled|placeholder)\b/i.test(title)) {
+        continue; // Reject dummy or invalid titles
+      }
 
       // Authentic application link: extract directly from XML
       const link =
@@ -376,6 +505,9 @@ export class XmlFeedConnector implements JobConnector {
 
       const pathway = this.detectPathway(title, sanitizedDesc, sourceConfig.defaultPathway);
       const opportunityType = this.detectOpportunityType(title, sanitizedDesc);
+      const inferredDomain = inferCareerDomainFromText(`${title} ${sanitizedDesc}`, opportunityType);
+      const domain = sourceConfig.defaultDomain || inferredDomain;
+      const domainDef = getCareerDomainDefinition(domain);
 
       const workArrangement: WorkArrangement = sanitizedDesc.toLowerCase().includes('hybrid')
         ? 'HYBRID'
@@ -390,6 +522,7 @@ export class XmlFeedConnector implements JobConnector {
         locationCity: location,
         workArrangement,
         caPathway: pathway,
+        domain,
         opportunityType,
         channel: 'EXTERNAL',
         sourceProvider: 'XML_FEED',
@@ -401,19 +534,12 @@ export class XmlFeedConnector implements JobConnector {
         experienceMin: opportunityType === 'ARTICLESHIP' ? 0 : 1,
         experienceMax: opportunityType === 'ARTICLESHIP' ? 0 : 5,
         rawDescription: sanitizedDesc.length > 1200 ? sanitizedDesc.slice(0, 1200) + '...' : sanitizedDesc,
-        mandatorySkills: [
-          pathway === 'AUDIT'
-            ? 'Statutory Audit / Ind AS'
-            : pathway === 'TAX'
-            ? 'Direct & Indirect Tax'
-            : 'Financial Analysis & Reporting',
-          'Financial Reporting',
-        ],
-        preferredSkills: ['Advanced Excel', 'ERP Systems', 'Variance Analysis'],
+        mandatorySkills: domainDef.coreSkills.slice(0, 3),
+        preferredSkills: domainDef.coreSkills.slice(3, 6),
         requiredQualification: opportunityType === 'ARTICLESHIP' ? 'SEMI_QUALIFIED' : 'QUALIFIED',
         keyResponsibilities: [
-          `Review vacancy specifics directly on the official employer listing: ${new URL(link).hostname}`,
-          'Manage financial reporting, statutory compliances, and accounting workflows.',
+          `Review role requirements directly on the official employer listing: ${new URL(link).hostname}`,
+          `Execute core responsibilities in ${domainDef.label}.`,
         ],
         originalPostedAt: parsedPostedAt,
         verificationStatus: 'SOURCE_ACTIVE',

@@ -34,6 +34,9 @@ import {
 import {
   ApplicationStatus,
   CAPathway,
+  CAREER_DOMAINS,
+  CareerDomain,
+  inferCareerDomainFromText,
   JobDetail,
   WorkArrangement,
 } from '@ca-career-os/shared';
@@ -112,6 +115,39 @@ export default function JobsPage() {
     }
   };
 
+  // Sync ?domain= query param or user's saved career profile domain
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const dom = params.get('domain');
+    if (dom && Object.values(CareerDomain).includes(dom as CareerDomain)) {
+      setSelectedDomain(dom);
+      return;
+    }
+    const q = params.get('q');
+    if (q) setSearchQuery(q);
+
+    // Personalize by user's saved domain
+    try {
+      const cached = localStorage.getItem('ezapply_user_profile');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.primaryDomain && Object.values(CareerDomain).includes(parsed.primaryDomain)) {
+          setSelectedDomain(parsed.primaryDomain);
+        }
+      }
+    } catch {
+      // Ignore storage error
+    }
+
+    apiClient.get<any>('/career/profile').then((res) => {
+      const userDom = res?.data?.primaryDomain;
+      if (userDom && Object.values(CareerDomain).includes(userDom)) {
+        setSelectedDomain(userDom);
+      }
+    }).catch(() => {});
+  }, []);
+
   // Fetch verified backend data
   const loadData = async () => {
     setIsLoading(true);
@@ -178,20 +214,17 @@ export default function JobsPage() {
       if (selectedChannel === 'EXTERNAL' && j.channel !== 'EXTERNAL') return false;
       if (selectedChannel === 'ARTICLESHIP' && j.opportunityType !== 'ARTICLESHIP' && j.opportunityType !== 'INDUSTRIAL_TRAINING') return false;
 
-      // Domain filter (Tech, Data & AI, Product, Finance & CA, Consulting, Marketing & Sales, Legal & HR)
+      // Universal Career Domain filter
       if (selectedDomain !== 'ALL') {
-        const jobDomain = (j as any).domain;
-        if (jobDomain) {
+        const jobDomain = (j as any).domain as string | undefined;
+        if (jobDomain && Object.values(CareerDomain).includes(jobDomain as CareerDomain)) {
           if (jobDomain !== selectedDomain) return false;
         } else {
-          const text = `${j.title} ${j.caPathway || ''}`.toLowerCase();
-          if (selectedDomain === 'TECH' && !/(software|engineer|developer|frontend|backend|fullstack|devops|sre|cloud)/i.test(text)) return false;
-          if (selectedDomain === 'DATA_AI' && !/(data|machine learning|ml |ai |genai|analytics)/i.test(text)) return false;
-          if (selectedDomain === 'PRODUCT_DESIGN' && !/(product|design|ux|ui|figma)/i.test(text)) return false;
-          if (selectedDomain === 'CONSULTING' && j.caPathway !== 'CONSULTING' && !/(consult|strategy|advisory)/i.test(text)) return false;
-          if (selectedDomain === 'MARKETING_SALES' && !/(marketing|sales|growth|account executive|partnerships|revenue)/i.test(text)) return false;
-          if (selectedDomain === 'LEGAL_OPS' && !/(legal|counsel|compliance|hr |people|operations)/i.test(text)) return false;
-          if (selectedDomain === 'FINANCE_CA' && !/(audit|tax|fp&a|finance|account|article|ca |treasury)/i.test(text)) return false;
+          const inferred = inferCareerDomainFromText(
+            `${j.title} ${j.rawDescription || ''} ${j.caPathway || ''}`,
+            j.opportunityType
+          );
+          if (inferred !== selectedDomain) return false;
         }
       }
 
@@ -740,18 +773,12 @@ export default function JobsPage() {
               ))}
             </div>
 
-            {/* Professional Domain Selector (Universal Multi-Domain Filter) */}
+            {/* Universal Career Domain Selector */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.75rem' }}>
-              <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-muted)', marginRight: '0.375rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Domain:</span>
+              <span style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'var(--text-muted)', marginRight: '0.375rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Career Track:</span>
               {[
-                { id: 'ALL', label: 'All Professions' },
-                { id: 'TECH', label: 'Tech & Engineering' },
-                { id: 'DATA_AI', label: 'Data & AI' },
-                { id: 'PRODUCT_DESIGN', label: 'Product & Design' },
-                { id: 'FINANCE_CA', label: 'Finance & CA' },
-                { id: 'CONSULTING', label: 'Consulting & Strategy' },
-                { id: 'MARKETING_SALES', label: 'Marketing & Sales' },
-                { id: 'LEGAL_OPS', label: 'Legal, HR & Ops' },
+                { id: 'ALL', label: 'All Careers' },
+                ...CAREER_DOMAINS.map((d) => ({ id: d.id, label: d.shortLabel })),
               ].map((dom) => (
                 <button
                   key={dom.id}

@@ -1,34 +1,67 @@
-'use client';
-
 import React from 'react';
+import type { Metadata } from 'next';
 import { HeroSection } from '../components/home/HeroSection';
+import { CareerTracksDirectory } from '../components/home/CareerTracksDirectory';
 import { CoreCapabilities } from '../components/home/CoreCapabilities';
 import { PricingSection } from '../components/home/PricingSection';
 import { FAQSection } from '../components/home/FAQSection';
 import { FinalCTA } from '../components/home/FinalCTA';
 import { BackToTop } from '../components/home/BackToTop';
+import { buildPageMetadata, SITE_URL } from '../lib/seo';
+
+export const metadata: Metadata = buildPageMetadata({
+  title: 'EZapply — Universal Career OS & Smart Job Applications for Every Profession',
+  description:
+    'Discover verified jobs, tailor resumes, and automate direct outreach across Engineering, Law (LLB/LLM), Management (BBA/MBA), Finance & CA, Healthcare, Design, Science, and Public Sector.',
+  path: '/',
+  keywords: [
+    'EZapply',
+    'Universal Career OS',
+    'Job Portal',
+    'Engineering Jobs',
+    'Law LLB LLM Jobs',
+    'MBA BBA Jobs',
+    'Finance & CA Jobs',
+    'Healthcare Jobs',
+  ],
+});
 
 export default function RootHomePage() {
   const organizationJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: 'EZapply',
-    url: 'https://ezapply.work',
-    logo: 'https://ezapply.work/logo.png',
+    url: SITE_URL,
+    logo: `${SITE_URL}/logo.png`,
     description:
-      'Verified job openings, automated cold email outreach, and career copilot for every professional across Tech, Finance, Consulting, Legal, and CA Articleships.',
+      'Universal Career OS for verified job openings, resume tailoring, and direct outreach across all professions worldwide.',
     address: {
       '@type': 'PostalAddress',
       addressCountry: 'IN',
     },
   };
 
+  const websiteJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'EZapply',
+    url: SITE_URL,
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: `${SITE_URL}/jobs?q={search_term_string}`,
+      },
+      'query-input': 'required name=search_term_string',
+    },
+  };
+
   return (
     <>
-      {/* Organization JSON-LD */}
+      {/* Organization & WebSite SearchAction JSON-LD */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify([organizationJsonLd, websiteJsonLd]) }}
       />
 
       {/* Skip to Content Link (Accessibility) */}
@@ -39,34 +72,30 @@ export default function RootHomePage() {
         Skip to main content
       </a>
 
-      {/* Main Home Page Sections - Executive Frosted Glassmorphism Theme */}
+      {/* Main Home Page Sections */}
       <div id="main-content" className="flex flex-col w-full overflow-x-clip bg-transparent text-[#09090B]">
-        {/* 1. Hero Section */}
-        <div>
-          <HeroSection />
+        <HeroSection />
+
+        <div className="border-t border-white/60">
+          <CareerTracksDirectory />
         </div>
 
-        {/* 2. Core Capabilities: Articleship & Jobs */}
         <div className="border-t border-white/60">
           <CoreCapabilities />
         </div>
 
-        {/* 3. Transparent Pricing: ₹99 & ₹199 */}
         <div className="border-t border-white/60">
           <PricingSection />
         </div>
 
-        {/* 4. FAQ Accordion */}
         <div className="border-t border-white/60">
           <FAQSection />
         </div>
 
-        {/* 5. Final Call to Action */}
         <div className="border-t border-white/60">
           <FinalCTA />
         </div>
 
-        {/* Floating Back to Top Button */}
         <BackToTop />
       </div>
     </>

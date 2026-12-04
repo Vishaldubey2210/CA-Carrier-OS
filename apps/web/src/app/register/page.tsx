@@ -40,6 +40,10 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<UserRole>(UserRole.CANDIDATE);
   const [organizationName, setOrganizationName] = useState('');
+  const [accountType, setAccountType] = useState<'STUDENT' | 'PROFESSIONAL'>('STUDENT');
+  const [universityEmail, setUniversityEmail] = useState('');
+  const [studentIdCardUrl, setStudentIdCardUrl] = useState('');
+  const [studentIdFileName, setStudentIdFileName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   // Step 2: OTP State
@@ -87,6 +91,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (accountType === 'STUDENT' && !studentIdCardUrl && !/\.(edu|edu\.in|ac\.in|ac\.uk)$/i.test(universityEmail || email)) {
+      setError('Students must upload a Student ID Card or enter a valid University (.edu / .ac.in) email.');
+      return;
+    }
+
     const res = await register({
       email,
       password,
@@ -100,6 +109,18 @@ export default function RegisterPage() {
       setError(res.error || 'Registration failed. Please check your details and try again.');
       return;
     }
+
+    // Sync Student / Working Professional mail tier & ID card
+    fetch('/api/v1/mass-mailing/student-profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userEmail: email,
+        accountType,
+        universityEmail: universityEmail || undefined,
+        studentIdCardUrl: studentIdCardUrl || undefined,
+      }),
+    }).catch(() => {});
 
     if (res.requiresOtp && res.challengeId) {
       setChallengeId(res.challengeId);
@@ -521,6 +542,80 @@ export default function RegisterPage() {
                   <CheckCircle2 size={13} />
                   <span>{password.length >= 12 ? '12+ character security requirement met' : `${Math.max(0, 12 - password.length)} more characters required`}</span>
                 </div>
+              </div>
+
+              {/* Account Tier: Student vs Working Professional */}
+              <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.5rem', color: '#0f172a' }}>
+                  Account Type &amp; Mail Quota
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: accountType === 'STUDENT' ? '0.75rem' : '0' }}>
+                  <button
+                    type="button"
+                    onClick={() => setAccountType('STUDENT')}
+                    style={{
+                      padding: '0.5rem',
+                      borderRadius: '6px',
+                      border: accountType === 'STUDENT' ? '1.5px solid #09090b' : '1px solid #cbd5e1',
+                      background: accountType === 'STUDENT' ? '#09090b' : '#ffffff',
+                      color: accountType === 'STUDENT' ? '#ffffff' : '#334155',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Student (25 Free/Day • ₹0.50/mail)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccountType('PROFESSIONAL')}
+                    style={{
+                      padding: '0.5rem',
+                      borderRadius: '6px',
+                      border: accountType === 'PROFESSIONAL' ? '1.5px solid #09090b' : '1px solid #cbd5e1',
+                      background: accountType === 'PROFESSIONAL' ? '#09090b' : '#ffffff',
+                      color: accountType === 'PROFESSIONAL' ? '#ffffff' : '#334155',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Working Pro (20 Free/Day • ₹1/mail)
+                  </button>
+                </div>
+
+                {accountType === 'STUDENT' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <input
+                      type="email"
+                      value={universityEmail}
+                      onChange={(e) => setUniversityEmail(e.target.value)}
+                      placeholder="University / College Email (e.g. name@college.ac.in)"
+                      style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#334155' }}>
+                      Upload Student ID Card (Image or PDF)
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setStudentIdFileName(file.name);
+                          const reader = new FileReader();
+                          reader.onload = () => setStudentIdCardUrl(String(reader.result || ''));
+                          reader.readAsDataURL(file);
+                        }}
+                        style={{ display: 'block', marginTop: '0.3rem', fontSize: '0.75rem' }}
+                      />
+                    </label>
+                    {studentIdFileName && (
+                      <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600 }}>
+                        ✓ Uploaded: {studentIdFileName}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <button

@@ -26,11 +26,11 @@ import { WorkspaceType } from '@ca-career-os/shared';
 
 const CANDIDATE_NAV_ITEMS = [
   { href: '/dashboard', label: 'Command Center', icon: LayoutDashboard },
-  { href: '/jobs', label: 'Jobs (All Domains)', icon: Briefcase },
+  { href: '/jobs', label: 'All Career Jobs', icon: Briefcase },
   { href: '/dashboard?tab=outreach', label: 'Cold Mailer (450/Day)', icon: Mail },
   { href: '/resumes', label: 'Resume & Pitch Studio', icon: FileText },
   { href: '/interviews', label: 'Interview Prep', icon: MessageSquareCode },
-  { href: '/articleship', label: 'Articleship & Internships', icon: GraduationCap },
+  { href: '/articleship', label: 'Finance & CA Sub-Hub', icon: GraduationCap },
   { href: '/onboarding', label: 'Career Profile', icon: Compass },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];

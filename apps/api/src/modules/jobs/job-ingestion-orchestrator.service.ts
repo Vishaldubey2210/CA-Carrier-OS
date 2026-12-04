@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  inferCareerDomainFromText,
   JobDetail,
   JobOpportunityType,
   JobSourceSyncReport,
@@ -176,7 +177,11 @@ export class JobIngestionOrchestratorService {
               const normalizedTitle = normalizeJobTitle(rawJob.title);
               const fingerprint = generateJobFingerprint(rawJob.companyName, normalizedTitle, rawJob.locationCity);
 
-              const newJob: JobDetail = {
+              const jobDomain =
+                rawJob.domain ||
+                inferCareerDomainFromText(`${rawJob.title} ${rawJob.rawDescription}`, rawJob.opportunityType);
+
+              const newJob: JobDetail & { domain?: string } = {
                 id: newJobId,
                 employerId: '00000000-0000-0000-0000-0000000000e0', // External source system ID
                 title: rawJob.title,
@@ -185,6 +190,7 @@ export class JobIngestionOrchestratorService {
                 locationCity: rawJob.locationCity,
                 workArrangement: rawJob.workArrangement,
                 caPathway: rawJob.caPathway,
+                domain: jobDomain,
                 salaryMin: rawJob.salaryMin || null,
                 salaryMax: rawJob.salaryMax || null,
                 salaryDisclosed: rawJob.salaryDisclosed,
@@ -198,7 +204,8 @@ export class JobIngestionOrchestratorService {
                   minArticleshipMonths: rawJob.minArticleshipMonths,
                   preferredFirmTiers: rawJob.preferredFirmTiers,
                   keyResponsibilities: rawJob.keyResponsibilities,
-                },
+                  domain: jobDomain,
+                } as any,
                 status: 'ACTIVE',
                 source: rawJob.sourceProvider,
                 sourceUrl: rawJob.sourceUrl,

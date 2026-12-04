@@ -1,0 +1,26 @@
+# EZapply — Universal Career OS & Smart Job Applications
+
+> EZapply is a multi-career job discovery, resume tailoring, and direct outreach platform built for every profession worldwide: Engineering & Technology, Law (LLB/LLM), Business & Management (BBA/MBA), Finance & Accounting (including Chartered Accountancy as a sub-track), Healthcare & Life Sciences, Design & Media, Science & Academia, and Government / PSU / Global NGOs.
+
+## Public Pages
+- [Home](https://ezapply.work/): Overview of EZapply, universal career directory, and live opportunity explorer.
+- [Explore All Jobs](https://ezapply.work/jobs): Verified openings across all 8 global career disciplines with domain, city, and work-arrangement filters.
+- [Career Tracks](https://ezapply.work/careers): Dedicated career guides and job discovery hubs by discipline.
+- [Features](https://ezapply.work/features): Resume studio, interview preparation, cold email outreach, and career tracking.
+- [Pricing](https://ezapply.work/pricing): One-time transparent passes (₹99 Student & Intern Pass, ₹199 Professional Pro Pass).
+- [How It Works](https://ezapply.work/how-it-works): End-to-end application workflow from profile setup to direct employer outreach.
+- [FAQ](https://ezapply.work/faq): Frequently asked questions about verified jobs, pricing, and outreach.
+
+## Specialized Career Tracks
+- [Engineering & Technology](https://ezapply.work/careers/engineering-tech)
+- [Law, Legal & Policy (LLB / LLM)](https://ezapply.work/careers/law-policy)
+- [Business, Management & Consulting (BBA / MBA)](https://ezapply.work/careers/business-management)
+- [Finance, Accounting & CA](https://ezapply.work/careers/finance-ca)
+- [Healthcare & Life Sciences](https://ezapply.work/careers/healthcare-life-sciences)
+- [Design, Media & Architecture](https://ezapply.work/careers/design-media)
+- [Science, Research & Education](https://ezapply.work/careers/science-academia)
+- [Government, PSU & Global NGOs](https://ezapply.work/careers/public-sector-global)
+
+## Sitemap
+- https://ezapply.work/sitemap.xml
+

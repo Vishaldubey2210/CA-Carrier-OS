@@ -14,26 +14,13 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
+import { CAREER_DOMAINS, CareerDomain, getCareerDomainDefinition } from '@ca-career-os/shared';
 
-const PROFESSIONAL_DOMAINS = [
-  { id: 'TECH', label: 'Tech & Software Engineering', desc: 'Frontend, Backend, Full Stack, DevOps, Mobile, Cloud' },
-  { id: 'DATA_AI', label: 'Data Science & AI', desc: 'ML Engineer, GenAI, Data Engineering, Analytics' },
-  { id: 'PRODUCT_DESIGN', label: 'Product & Design', desc: 'Product Manager, UI/UX Designer, Growth PM' },
-  { id: 'FINANCE_CA', label: 'Finance, Banking & CA', desc: 'Qualified CA, Audit, Tax, FP&A, IB, Articleship' },
-  { id: 'CONSULTING', label: 'Consulting & Strategy', desc: 'Management Consulting, Business Ops, Chief of Staff' },
-  { id: 'MARKETING_SALES', label: 'Marketing, Growth & Sales', desc: 'B2B SaaS Sales, Performance Marketing, GTM' },
-  { id: 'LEGAL_OPS', label: 'Legal, Compliance & HR', desc: 'Corporate Counsel, Regulatory Compliance, Talent Ops' },
-];
-
-const SKILLS_BY_DOMAIN: Record<string, string[]> = {
-  TECH: ['TypeScript', 'React / Next.js', 'Node.js', 'Python / Go', 'PostgreSQL', 'AWS / Kubernetes', 'System Design', 'CI/CD'],
-  DATA_AI: ['Python', 'PyTorch / TensorFlow', 'LLM / RAG Systems', 'SQL & Data Warehousing', 'Spark / Airflow', 'MLOps', 'Statistical Modeling'],
-  PRODUCT_DESIGN: ['Product Strategy', 'SQL & Funnel Analytics', 'Figma & Prototyping', 'A/B Experimentation', 'PRDs & Roadmapping', 'User Research'],
-  FINANCE_CA: ['Ind AS / IFRS', 'Statutory Audit (CARO 2020)', 'Direct & Indirect Tax (GST)', '3-Statement Financial Modeling', 'SAP S/4HANA', 'Due Diligence'],
-  CONSULTING: ['Market Sizing', 'Commercial Due Diligence', 'P&L Optimization', 'Executive Storytelling', 'Financial Modeling', 'Change Management'],
-  MARKETING_SALES: ['B2B Outbound Pipeline', 'Enterprise Sales', 'Performance Marketing', 'CRM Automation', 'SEO & Content GTM', 'Revenue Ops'],
-  LEGAL_OPS: ['Commercial Contracts (MSA/DPA)', 'M&A Documentation', 'Privacy & Data Governance', 'Regulatory Compliance', 'Talent Acquisition'],
-};
+const PROFESSIONAL_DOMAINS = CAREER_DOMAINS.map((d) => ({
+  id: d.id,
+  label: d.label,
+  desc: d.description,
+}));
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR', 'Hyderabad', 'Pune', 'Chennai', 'Kolkata', 'Remote (India / Global)'];
 
@@ -44,18 +31,30 @@ export default function OnboardingPage() {
   const [successComplete, setSuccessComplete] = useState(false);
 
   const [formData, setFormData] = useState({
-    primaryDomain: 'TECH',
+    primaryDomain: CareerDomain.ENGINEERING_TECH as string,
     experienceStage: 'EARLY_CAREER' as 'STUDENT_INTERN' | 'EARLY_CAREER' | 'MID_LEVEL' | 'SENIOR_LEAD',
     headlineRole: '',
+    degree: '',
+    phone: '',
+    linkedinUrl: '',
+    githubUrl: '',
+    portfolioUrl: '',
     credentialOrPortfolio: '',
     selectedSkills: [] as string[],
+    customSkillInput: '',
+    projects: [{ title: '', description: '', skills: '', url: '' }] as Array<{
+      title: string;
+      description: string;
+      skills: string;
+      url: string;
+    }>,
     targetCities: ['Bengaluru'] as string[],
     targetSalaryMin: 12,
     targetSalaryMax: 24,
     summary: '',
   });
 
-  const domainSkills = SKILLS_BY_DOMAIN[formData.primaryDomain] || SKILLS_BY_DOMAIN.TECH;
+  const domainSkills = getCareerDomainDefinition(formData.primaryDomain).coreSkills;
 
   const toggleSkill = (skill: string) => {
     setFormData((prev) => ({
@@ -86,21 +85,33 @@ export default function OnboardingPage() {
 
   const handleSaveProfile = async (finish = false) => {
     setIsSaving(true);
+    const cleanProjects = formData.projects.filter((p) => p.title.trim().length > 0);
+    const payload = {
+      primaryDomain: formData.primaryDomain,
+      headlineRole: formData.headlineRole || undefined,
+      degree: formData.degree || undefined,
+      phone: formData.phone || undefined,
+      linkedinUrl: formData.linkedinUrl || undefined,
+      githubUrl: formData.githubUrl || undefined,
+      portfolioUrl: formData.portfolioUrl || formData.credentialOrPortfolio || undefined,
+      projects: cleanProjects,
+      caFinalStatus: formData.experienceStage === 'SENIOR_LEAD' ? 'QUALIFIED' : 'FINALIST',
+      icaiMembershipNo: formData.credentialOrPortfolio || undefined,
+      articleshipAreas: formData.selectedSkills,
+      softwareProficiencies: formData.selectedSkills,
+      preferredPathways: [formData.primaryDomain === 'FINANCE_CA' ? 'FPA' : 'CONSULTING'],
+      targetCities: formData.targetCities,
+      targetSalaryMin: (Number(formData.targetSalaryMin) || 10) * 100000,
+      targetSalaryMax: (Number(formData.targetSalaryMax) || 20) * 100000,
+      summary:
+        formData.summary ||
+        `${formData.headlineRole || 'Professional'} in ${formData.primaryDomain} targeting ${formData.targetCities.join(', ')}`,
+    };
     try {
-      await apiClient.post('/career/profile', {
-        primaryDomain: formData.primaryDomain,
-        caFinalStatus: formData.experienceStage === 'SENIOR_LEAD' ? 'QUALIFIED' : 'FINALIST',
-        icaiMembershipNo: formData.credentialOrPortfolio || undefined,
-        articleshipAreas: formData.selectedSkills,
-        softwareProficiencies: formData.selectedSkills,
-        preferredPathways: [formData.primaryDomain === 'FINANCE_CA' ? 'FPA' : 'CONSULTING'],
-        targetCities: formData.targetCities,
-        targetSalaryMin: (Number(formData.targetSalaryMin) || 10) * 100000,
-        targetSalaryMax: (Number(formData.targetSalaryMax) || 20) * 100000,
-        summary:
-          formData.summary ||
-          `${formData.headlineRole || 'Professional'} in ${formData.primaryDomain} targeting ${formData.targetCities.join(', ')}`,
-      });
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ezapply_user_profile', JSON.stringify(payload));
+      }
+      await apiClient.post('/career/profile', payload);
       if (finish) setSuccessComplete(true);
     } catch {
       if (finish) setSuccessComplete(true);
@@ -246,19 +257,59 @@ export default function OnboardingPage() {
                   type="text"
                   value={formData.headlineRole}
                   onChange={(e) => setFormData({ ...formData, headlineRole: e.target.value })}
-                  placeholder="e.g. Full-Stack Engineer / FP&A Lead / Product Manager"
+                  placeholder="e.g. Software Engineer / Legal Associate / MBA Analyst"
+                  className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
+                />
+              </div>
+              <div>
+                <label className="text-[12px] font-bold text-neutral-700 block mb-1">Highest Degree / Qualification</label>
+                <input
+                  type="text"
+                  value={formData.degree}
+                  onChange={(e) => setFormData({ ...formData, degree: e.target.value })}
+                  placeholder="e.g. B.Tech CSE / LLB / LLM / MBA / BBA / CA"
+                  className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
+                />
+              </div>
+              <div>
+                <label className="text-[12px] font-bold text-neutral-700 block mb-1">Phone Number (For Autofill)</label>
+                <input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  placeholder="+91 98765 43210"
+                  className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
+                />
+              </div>
+              <div>
+                <label className="text-[12px] font-bold text-neutral-700 block mb-1">LinkedIn Profile URL</label>
+                <input
+                  type="url"
+                  value={formData.linkedinUrl}
+                  onChange={(e) => setFormData({ ...formData, linkedinUrl: e.target.value })}
+                  placeholder="https://linkedin.com/in/yourname"
+                  className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
+                />
+              </div>
+              <div>
+                <label className="text-[12px] font-bold text-neutral-700 block mb-1">GitHub / Portfolio URL</label>
+                <input
+                  type="url"
+                  value={formData.githubUrl}
+                  onChange={(e) => setFormData({ ...formData, githubUrl: e.target.value })}
+                  placeholder="https://github.com/yourname"
                   className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
                 />
               </div>
               <div>
                 <label className="text-[12px] font-bold text-neutral-700 block mb-1">
-                  LinkedIn, GitHub, Portfolio, or ICAI Reg No. (Optional)
+                  Personal Website or License / Reg No. (Optional)
                 </label>
                 <input
                   type="text"
                   value={formData.credentialOrPortfolio}
                   onChange={(e) => setFormData({ ...formData, credentialOrPortfolio: e.target.value })}
-                  placeholder="https://github.com/... or WRO0786542"
+                  placeholder="https://yoursite.dev or Bar / ICAI / Medical Reg No."
                   className="w-full px-3 py-2 text-[13px] glass-input rounded-lg text-black"
                 />
               </div>
@@ -268,7 +319,7 @@ export default function OnboardingPage() {
               <label className="text-[12px] font-bold text-neutral-700 block mb-2">
                 Select Core Skills ({formData.selectedSkills.length} selected)
               </label>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 mb-3">
                 {domainSkills.map((skill) => {
                   const selected = formData.selectedSkills.includes(skill);
                   return (
@@ -287,6 +338,102 @@ export default function OnboardingPage() {
                     </button>
                   );
                 })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={formData.customSkillInput}
+                  onChange={(e) => setFormData({ ...formData, customSkillInput: e.target.value })}
+                  placeholder="Add custom skill (e.g. Constitutional Law, SAP, Rust)..."
+                  className="flex-1 px-3 py-2 text-[13px] glass-input rounded-lg text-black"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = formData.customSkillInput.trim();
+                    if (val && !formData.selectedSkills.includes(val)) {
+                      setFormData((p) => ({
+                        ...p,
+                        selectedSkills: [...p.selectedSkills, val],
+                        customSkillInput: '',
+                      }));
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#09090B] text-white text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Add Skill
+                </button>
+              </div>
+            </div>
+
+            {/* Projects Section */}
+            <div className="pt-2 border-t border-neutral-200">
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-[12px] font-bold text-neutral-700">Key Projects / Case Studies (Synced to Extension)</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((p) => ({
+                      ...p,
+                      projects: [...p.projects, { title: '', description: '', skills: '', url: '' }],
+                    }))
+                  }
+                  className="text-[12px] font-semibold text-black underline cursor-pointer"
+                >
+                  + Add Another Project
+                </button>
+              </div>
+              <div className="space-y-3">
+                {formData.projects.map((proj, idx) => (
+                  <div key={idx} className="p-3.5 rounded-lg border border-neutral-200 bg-white/70 space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={proj.title}
+                        onChange={(e) => {
+                          const next = [...formData.projects];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setFormData({ ...formData, projects: next });
+                        }}
+                        placeholder="Project / Case Title"
+                        className="px-3 py-1.5 text-[12.5px] glass-input rounded-lg text-black"
+                      />
+                      <input
+                        type="text"
+                        value={proj.url}
+                        onChange={(e) => {
+                          const next = [...formData.projects];
+                          next[idx] = { ...next[idx], url: e.target.value };
+                          setFormData({ ...formData, projects: next });
+                        }}
+                        placeholder="Project Link / Repo URL (optional)"
+                        className="px-3 py-1.5 text-[12.5px] glass-input rounded-lg text-black"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={proj.skills}
+                      onChange={(e) => {
+                        const next = [...formData.projects];
+                        next[idx] = { ...next[idx], skills: e.target.value };
+                        setFormData({ ...formData, projects: next });
+                      }}
+                      placeholder="Tools / Skills used (e.g. React, Python, Contract Law, Financial Modeling)"
+                      className="w-full px-3 py-1.5 text-[12.5px] glass-input rounded-lg text-black"
+                    />
+                    <textarea
+                      rows={2}
+                      value={proj.description}
+                      onChange={(e) => {
+                        const next = [...formData.projects];
+                        next[idx] = { ...next[idx], description: e.target.value };
+                        setFormData({ ...formData, projects: next });
+                      }}
+                      placeholder="Brief 1-2 line impact summary..."
+                      className="w-full px-3 py-1.5 text-[12.5px] glass-input rounded-lg text-black"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </div>

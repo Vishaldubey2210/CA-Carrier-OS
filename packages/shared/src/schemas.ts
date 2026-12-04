@@ -176,7 +176,22 @@ export const CandidateSkillSchema = z.object({
   verified: z.boolean().default(false),
 });
 
+export const CandidateProjectSchema = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().trim().optional(),
+  skills: z.string().trim().optional(),
+  url: z.string().trim().optional(),
+});
+
 export const CandidateProfileInputSchema = z.object({
+  primaryDomain: z.string().trim().optional(),
+  headlineRole: z.string().trim().optional(),
+  degree: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
+  linkedinUrl: z.string().trim().optional(),
+  githubUrl: z.string().trim().optional(),
+  portfolioUrl: z.string().trim().optional(),
+  projects: z.array(CandidateProjectSchema).default([]).optional(),
   icaiMembershipNo: z.string().trim().optional(),
   qualificationDate: z.string().optional(),
   caFinalStatus: z.enum(['QUALIFIED', 'FINALIST', 'SEMI_QUALIFIED']).default('QUALIFIED'),

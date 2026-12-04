@@ -1,0 +1,292 @@
+{
+  "lastCrawlAt": "2026-12-04T15:39:18.850Z",
+  "totalCompanies": 22,
+  "companies": [
+    {
+      "id": "csv-YXJ0aWNsZXNoaXBA",
+      "companyName": "BSR & Co. LLP",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articleship@bsraffiliates.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNoaXAu",
+      "companyName": "S.R. Batliboi & Co. LLP",
+      "state": "Haryana",
+      "district": "Gurugram",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articleship.intake@in.ey.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-cHcuYXJ0aWNsZXNo",
+      "companyName": "Price Waterhouse Chartered Accountants LLP",
+      "state": "Karnataka",
+      "district": "Bengaluru",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "pw.articleship@pwc.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-ZGhzLmFydGljbGVz",
+      "companyName": "Deloitte Haskins & Sells LLP",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "dhs.articles@deloitte.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-Y2FtcHVzLmFydGlj",
+      "companyName": "Grant Thornton Bharat LLP",
+      "state": "Delhi",
+      "district": "New Delhi",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "campus.articleship@in.gt.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-Y2FsY3V0dGFAbG9k",
+      "companyName": "Lodha & Co.",
+      "state": "West Bengal",
+      "district": "Kolkata",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "calcutta@lodhaco.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNAbmFu",
+      "companyName": "Nangia Andersen LLP",
+      "state": "Uttar Pradesh",
+      "district": "Noida",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articles@nangia.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-Y2FyZWVyc0BjYXMu",
+      "companyName": "Chaturvedi & Shah LLP",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "careers@cas.ind.in"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YWRtaW5Aa3NhaXlh",
+      "companyName": "K.S. Aiyar & Co.",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "admin@ksaiyar.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNAc2hh",
+      "companyName": "Sharp & Tannan Associates",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articles@sharpandtannan.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-bmV3ZGVsaGlAdnNh",
+      "companyName": "V. Sankar Aiyar & Co.",
+      "state": "Delhi",
+      "district": "New Delhi",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "newdelhi@vsaiyar.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-aW5mb0BjbmRpbmRp",
+      "companyName": "Chhajed & Doshi",
+      "state": "Maharashtra",
+      "district": "Mumbai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "info@cndindia.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-ZGVsaGlAcGNiaW5k",
+      "companyName": "P.C. Bindal & Co.",
+      "state": "Delhi",
+      "district": "New Delhi",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "delhi@pcbindal.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-bWFpbEBicmFobWF5",
+      "companyName": "Brahmayya & Co.",
+      "state": "Tamil Nadu",
+      "district": "Chennai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "mail@brahmayya.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-ZnJhc2VyYW5kcm9z",
+      "companyName": "Fraser & Ross",
+      "state": "Tamil Nadu",
+      "district": "Chennai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "fraserandross@deloitte.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-bG92ZWxvY2sua29s",
+      "companyName": "Lovestock & Lewes",
+      "state": "West Bengal",
+      "district": "Kolkata",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "lovelock.kolkata@pwc.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNAa2ly",
+      "companyName": "Kirtane & Pandit LLP",
+      "state": "Maharashtra",
+      "district": "Pune",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articles@kirtanepandit.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-aW5mb0Bna2Nob2tz",
+      "companyName": "G.K. Choksi & Co.",
+      "state": "Gujarat",
+      "district": "Ahmedabad",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "info@gkchoksi.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNAcGtm",
+      "companyName": "PKF Sridhar & Santhanam LLP",
+      "state": "Tamil Nadu",
+      "district": "Chennai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articles@pkfindia.in"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-eWVzc2VuZGVzQHZz",
+      "companyName": "Sundaram & Srinivasan",
+      "state": "Tamil Nadu",
+      "district": "Chennai",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "yessendes@vsnl.net"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-YXJ0aWNsZXNAc3Jk",
+      "companyName": "S.R. Dinodia & Co. LLP",
+      "state": "Delhi",
+      "district": "New Delhi",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "articles@srdinodia.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    },
+    {
+      "id": "csv-b2ZmaWNlQGtnc29t",
+      "companyName": "K.G. Somani & Co. LLP",
+      "state": "Delhi",
+      "district": "New Delhi",
+      "domain": "FINANCE_CA",
+      "orgType": "FIRM",
+      "verifiedEmails": [
+        "office@kgsomani.com"
+      ],
+      "source": "ICAI_DIRECTORY_CSV",
+      "discoveredAt": "2026-12-04T08:46:00.919Z"
+    }
+  ]
+}

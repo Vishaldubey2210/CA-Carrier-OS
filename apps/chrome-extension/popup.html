@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EZapply Autofill</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="logo-row">
+        <div class="logo-badge">EZ</div>
+        <div>
+          <h1>EZapply Sync</h1>
+          <p>1-Click External Form Autofill</p>
+        </div>
+      </div>
+      <span id="statusBadge" class="badge badge-idle">Not Synced</span>
+    </header>
+
+    <!-- Primary Autofill Action -->
+    <section class="card">
+      <button id="autofillBtn" class="btn btn-primary" disabled>
+        1-Click Autofill This Page
+      </button>
+      <div id="autofillResult" class="result-msg"></div>
+    </section>
+
+    <!-- Synced Profile Preview -->
+    <section id="profilePreview" class="card hidden">
+      <div class="card-title">Synced Profile</div>
+      <div class="meta-grid">
+        <div><span>Name:</span> <strong id="pName">-</strong></div>
+        <div><span>Email:</span> <strong id="pEmail">-</strong></div>
+        <div><span>Domain:</span> <strong id="pDomain">-</strong></div>
+        <div><span>Role:</span> <strong id="pRole">-</strong></div>
+        <div><span>Skills:</span> <strong id="pSkills">-</strong></div>
+        <div><span>Projects:</span> <strong id="pProjects">-</strong></div>
+      </div>
+    </section>
+
+    <!-- Sync / Login Form -->
+    <section class="card">
+      <div class="card-title">Sync with EZapply Account</div>
+      <label class="label">API URL</label>
+      <input id="apiUrl" type="url" value="http://localhost:4000" class="input" />
+
+      <label class="label">Email</label>
+      <input id="loginEmail" type="email" placeholder="you@example.com" class="input" />
+
+      <label class="label">Password</label>
+      <input id="loginPassword" type="password" placeholder="••••••••" class="input" />
+
+      <div class="btn-row">
+        <button id="syncBtn" class="btn btn-dark">Sign In &amp; Sync</button>
+        <button id="refreshBtn" class="btn btn-outline">Refresh</button>
+      </div>
+      <div id="syncMsg" class="result-msg"></div>
+    </section>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
+

@@ -20,10 +20,10 @@ export function CoreCapabilities() {
           <span>Complete Career Engine</span>
         </div>
         <h2 className="text-[clamp(1.75rem,2.5vw,2.25rem)] font-extrabold text-[#09090B] tracking-tight leading-snug mb-3">
-          Engineered for Every Modern Professional
+          Built for Every Career Discipline on Earth
         </h2>
         <p className="text-[15px] text-neutral-600 leading-relaxed">
-          Whether you&apos;re an ambitious Software Engineer, Financial Analyst, Strategy Consultant, Legal Associate, or Chartered Accountant—EZapply streamlines your search and dispatches applications directly to decision makers.
+          Whether you&apos;re in Software Engineering, Law (LLB/LLM), Management (BBA/MBA), Finance &amp; CA, Healthcare, Design, Science, or Public Policy—EZapply adapts to your field and connects you directly with decision makers.
         </p>
       </div>
 
@@ -131,7 +131,7 @@ export function CoreCapabilities() {
           </div>
         </div>
 
-        {/* Card 3: Articleship & Internships */}
+        {/* Card 3: Internships, Traineeships & Specialized Tracks */}
         <div className="glass-card p-6 flex flex-col justify-between transition-all">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -144,21 +144,21 @@ export function CoreCapabilities() {
             </div>
 
             <h3 className="text-[18px] font-bold text-[#09090B] mb-2">
-              Articleship &amp; Internships
+              Internships &amp; Specialized Tracks
             </h3>
 
             <p className="text-[13px] text-neutral-600 leading-relaxed mb-5">
-              Verified openings for CA articleship (Form 102/103), Corporate Industrial Training (Form 104), and premier internships across India.
+              Entry-level fellowships, legal clerkships (LLB/LLM), MBA summer internships, engineering apprenticeships, and CA Articleship as a specialized Finance sub-track.
             </p>
 
             <ul className="space-y-2.5 text-[12.5px] text-neutral-800 mb-6">
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
-                <span>Big 4 &amp; Top 30 national CA practices</span>
+                <span>Tech, Law, MBA/BBA &amp; Healthcare internships</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
-                <span>Corporate Industrial Training at MNCs</span>
+                <span>Dedicated Finance &amp; CA Articleship sub-hub</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
@@ -166,17 +166,17 @@ export function CoreCapabilities() {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
-                <span>Direct partner emails &amp; application forms</span>
+                <span>Direct hiring desk emails &amp; official portals</span>
               </li>
             </ul>
           </div>
 
           <div className="pt-4 border-t border-white/60">
             <Link
-              href="/articleship"
+              href="/jobs"
               className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-black hover:text-emerald-700 transition-colors"
             >
-              <span>Explore Articleship Hub</span>
+              <span>Explore Early-Career Tracks</span>
               <ArrowRight size={14} />
             </Link>
           </div>

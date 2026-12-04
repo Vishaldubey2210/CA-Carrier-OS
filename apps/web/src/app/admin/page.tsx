@@ -202,6 +202,54 @@ export default function AdminPortalPage() {
     setTimeout(() => setActionSuccess(null), 3000);
   };
 
+  const [bounceReports, setBounceReports] = useState<Array<{
+    id: string;
+    userEmail: string;
+    failedEmails: string[];
+    reason: string;
+    screenshotDataUrl?: string;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    refundedCreditsInr: number;
+    createdAt: string;
+  }>>([]);
+
+  const fetchBounceReports = async () => {
+    try {
+      const res = await fetch('/api/v1/mass-mailing/bounce-reports');
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setBounceReports(json.data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    fetchBounceReports();
+  }, []);
+
+  const handleReviewBounce = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
+    try {
+      const res = await fetch(`/api/v1/mass-mailing/bounce-reports/${id}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setActionSuccess(
+          decision === 'APPROVED'
+            ? `Approved bounce claim ${id}: credits refunded and bounced emails permanently blacklisted.`
+            : `Rejected bounce claim ${id}.`
+        );
+        await fetchBounceReports();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleRejectJob = (jobId: string) => {
     setJobs((prev) =>
       prev.map((j) => (j.id === jobId ? { ...j, status: 'REJECTED' as const } : j))
@@ -949,6 +997,103 @@ export default function AdminPortalPage() {
           </div>
         </div>
       )}
+
+      {/* Bounce Credit Claims Verification Section */}
+      <div
+        className="glass-panel"
+        style={{
+          background: 'var(--surface-primary)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-subtle)',
+          padding: '1.75rem',
+          marginTop: '2rem',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+              Failed Mail Bounce Claims &amp; Screenshot Verification
+            </h2>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0.25rem 0 0' }}>
+              Verify user-uploaded bounce screenshots (ss), refund mail credits (₹0.50 Student / ₹1 Pro), and permanently blacklist dead addresses.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={fetchBounceReports}
+            className="btn btn-outline"
+            style={{ fontSize: '0.78rem', padding: '0.4rem 0.85rem' }}
+          >
+            Refresh Claims
+          </button>
+        </div>
+
+        {bounceReports.length === 0 ? (
+          <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+            No pending bounce credit claims right now.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {bounceReports.map((rep) => (
+              <div
+                key={rep.id}
+                style={{
+                  padding: '1rem',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-subtle)',
+                  background: '#ffffff',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '1rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: '240px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.875rem', marginBottom: '0.25rem' }}>
+                    {rep.userEmail} • <span style={{ color: rep.status === 'APPROVED' ? '#059669' : rep.status === 'REJECTED' ? '#dc2626' : '#d97706' }}>{rep.status}</span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: '#475569', marginBottom: '0.25rem' }}>
+                    <strong>Failed Emails ({rep.failedEmails.length}):</strong> {rep.failedEmails.join(', ')}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                    <strong>Reason:</strong> {rep.reason} {rep.refundedCreditsInr > 0 ? `• Refunded: ₹${rep.refundedCreditsInr}` : ''}
+                  </div>
+                  {rep.screenshotDataUrl && (
+                    <div style={{ marginTop: '0.5rem' }}>
+                      <img
+                        src={rep.screenshotDataUrl}
+                        alt="Bounce screenshot"
+                        style={{ maxWidth: '260px', maxHeight: '140px', borderRadius: '6px', border: '1px solid #e2e8f0' }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {rep.status === 'PENDING' && (
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleReviewBounce(rep.id, 'APPROVED')}
+                      style={{ padding: '0.45rem 0.9rem', borderRadius: '6px', background: '#059669', color: '#fff', border: 'none', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
+                    >
+                      Approve &amp; Refund Credits
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReviewBounce(rep.id, 'REJECTED')}
+                      style={{ padding: '0.45rem 0.9rem', borderRadius: '6px', background: '#ef4444', color: '#fff', border: 'none', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -290,6 +290,11 @@ export interface StructuredJobRequirements {
 }
 
 export type JobOpportunityType =
+  | 'FULL_TIME'
+  | 'INTERNSHIP'
+  | 'GRADUATE_TRAINEE'
+  | 'CONTRACT_FREELANCE'
+  | 'FELLOWSHIP'
   | 'ARTICLESHIP'
   | 'INDUSTRIAL_TRAINING'
   | 'CA_FRESHER'

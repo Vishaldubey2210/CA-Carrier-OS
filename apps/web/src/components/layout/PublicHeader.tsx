@@ -17,9 +17,9 @@ export function PublicHeader() {
 
   const navLinks = [
     { href: '/jobs', label: 'Explore Jobs' },
+    { href: '/#careers', label: 'Career Tracks' },
     { href: '/resumes', label: 'Resume Studio' },
     { href: '/interviews', label: 'Interview Prep' },
-    { href: '/articleship', label: 'Articleship & Interns' },
     { href: '/#pricing', label: 'Pricing' },
   ];
 

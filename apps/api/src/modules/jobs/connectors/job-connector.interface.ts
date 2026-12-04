@@ -1,5 +1,6 @@
 import {
   CAPathway,
+  CareerDomain,
   JobOpportunityType,
   JobSourceStatus,
   JobVerificationStatus,
@@ -13,6 +14,7 @@ export interface NormalizedJobPayload {
   locationCity: string;
   workArrangement: WorkArrangement;
   caPathway: CAPathway;
+  domain?: CareerDomain;
   opportunityType: JobOpportunityType;
   channel: 'EXTERNAL';
   sourceProvider: string;

@@ -16,6 +16,8 @@ import { XmlFeedConnector } from './xml-feed.connector.js';
 import { CareerjetConnector } from './careerjet.connector.js';
 import { StructuredLdJsonConnector } from './structured-ld-json.connector.js';
 import { MultiPortalScraperConnector } from './multi-portal-scraper.connector.js';
+import { StartupAgencyAtsConnector } from './startup-agency-ats.connector.js';
+import { FreePublicApisConnector } from './free-public-apis.connector.js';
 
 @Injectable()
 export class JobSourceRegistryService {
@@ -39,6 +41,8 @@ export class JobSourceRegistryService {
       new XmlFeedConnector(),
       new StructuredLdJsonConnector(),
       new MultiPortalScraperConnector(),
+      new StartupAgencyAtsConnector(),
+      new FreePublicApisConnector(),
     ];
 
     for (const connector of defaultConnectors) {

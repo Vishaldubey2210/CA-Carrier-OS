@@ -27,6 +27,9 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import {
+  CAREER_DOMAINS,
+  CareerDomain,
+  INDIA_STATES_AND_DISTRICTS,
   SmtpConfigRecord,
   MassMailingRecipient,
   MassMailingCampaignResult,
@@ -217,6 +220,10 @@ export function MassMailerSection() {
   );
   const [targetFirms, setTargetFirms] = useState<MassMailingRecipient[]>([]);
   const [totalAvailableFirms, setTotalAvailableFirms] = useState(0);
+  const [filterDomain, setFilterDomain] = useState<string>('ALL');
+  const [filterState, setFilterState] = useState<string>('ALL');
+  const [filterDistrict, setFilterDistrict] = useState<string>('ALL');
+  const [isCrawlingDistrict, setIsCrawlingDistrict] = useState(false);
   const [filterRegion, setFilterRegion] = useState('ALL');
   const [filterCity, setFilterCity] = useState('ALL');
   const [filterCategory, setFilterCategory] = useState('ALL');
@@ -224,6 +231,25 @@ export function MassMailerSection() {
   const [selectedBatchLimit, setSelectedBatchLimit] = useState<number>(50);
   const [isLoadingFirms, setIsLoadingFirms] = useState(false);
   const [showFirmsDrawer, setShowFirmsDrawer] = useState(false);
+  const [emailStats, setEmailStats] = useState<{
+    totalUniqueEmails: number;
+    csvUniqueEmails: number;
+    harvestedMultiDomainEmails: number;
+    harvesterActive24x7: boolean;
+  } | null>(null);
+  const [isHarvesting, setIsHarvesting] = useState(false);
+  const [accountQuota, setAccountQuota] = useState<{
+    accountType: string;
+    dailyFreeLimit: number;
+    dailyFreeRemaining: number;
+    costPerEmailInr: number;
+    paidCreditsInr: number;
+  } | null>(null);
+  const [bounceEmailsInput, setBounceEmailsInput] = useState('');
+  const [bounceReasonInput, setBounceReasonInput] = useState('550 Address not found / Mailbox unavailable');
+  const [bounceScreenshot, setBounceScreenshot] = useState('');
+  const [bounceMsg, setBounceMsg] = useState<string | null>(null);
+  const [isSubmittingBounce, setIsSubmittingBounce] = useState(false);
 
   // Parse custom recipients whenever user types in CUSTOM mode
   const customRecipients = useMemo<MassMailingRecipient[]>(() => {
@@ -267,16 +293,28 @@ export function MassMailerSection() {
   const DAILY_QUOTA_LIMIT = 450;
   const remainingDailyQuota = Math.max(0, DAILY_QUOTA_LIMIT - sentCount);
 
-  // Fetch saved SMTP status & initial targets on mount
+  // Fetch saved SMTP status, user's domain, email stats & initial targets on mount
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem('ezapply_user_profile');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.primaryDomain && Object.values(CareerDomain).includes(parsed.primaryDomain)) {
+          setFilterDomain(parsed.primaryDomain);
+        }
+      }
+    } catch {
+      // Ignore
+    }
     fetchSmtpStatus();
-    fetchTargets();
+    fetchEmailStats();
+    fetchAccountQuota();
   }, []);
 
   // Refetch targets when filters change
   useEffect(() => {
     fetchTargets();
-  }, [filterRegion, filterCity, filterCategory, searchTarget, selectedBatchLimit]);
+  }, [filterDomain, filterState, filterDistrict, filterRegion, filterCity, filterCategory, searchTarget, selectedBatchLimit]);
 
   // Handle template change
   const handleTemplateSwitch = (key: TemplateKey) => {
@@ -298,10 +336,83 @@ export function MassMailerSection() {
     }
   };
 
+  const fetchEmailStats = async () => {
+    try {
+      const res = await apiClient.get<any>('/api/v1/mass-mailing/stats');
+      if (res.data) setEmailStats(res.data);
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  const fetchAccountQuota = async () => {
+    try {
+      const res = await apiClient.get<any>('/api/v1/mass-mailing/quota');
+      if (res.data) setAccountQuota(res.data);
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  const handleSubmitBounceReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const list = bounceEmailsInput
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.includes('@'));
+    if (list.length === 0) {
+      setBounceMsg('Please enter at least one failed email address.');
+      return;
+    }
+    setIsSubmittingBounce(true);
+    setBounceMsg(null);
+    try {
+      await apiClient.post('/api/v1/mass-mailing/bounce-reports', {
+        userEmail: smtpEmail || 'default',
+        failedEmails: list,
+        reason: bounceReasonInput,
+        screenshotDataUrl: bounceScreenshot || undefined,
+      });
+      setBounceEmailsInput('');
+      setBounceScreenshot('');
+      setBounceMsg('Bounce claim submitted! Admin will verify your screenshot and refund credits.');
+    } catch (err: any) {
+      setBounceMsg(err?.message || 'Failed to submit bounce report.');
+    } finally {
+      setIsSubmittingBounce(false);
+    }
+  };
+
+  const handleHarvestNow = async () => {
+    setIsHarvesting(true);
+    try {
+      await apiClient.post('/api/v1/mass-mailing/harvest', {});
+      await Promise.all([fetchEmailStats(), fetchTargets()]);
+    } finally {
+      setIsHarvesting(false);
+    }
+  };
+
+  const handleCrawlDistrictNow = async () => {
+    setIsCrawlingDistrict(true);
+    try {
+      await apiClient.post('/api/v1/mass-mailing/india-crawl', {
+        state: filterState !== 'ALL' ? filterState : undefined,
+        district: filterDistrict !== 'ALL' ? filterDistrict : undefined,
+      });
+      await Promise.all([fetchEmailStats(), fetchTargets()]);
+    } finally {
+      setIsCrawlingDistrict(false);
+    }
+  };
+
   const fetchTargets = async () => {
     setIsLoadingFirms(true);
     try {
       const query = new URLSearchParams({
+        domain: filterDomain,
+        state: filterState,
+        district: filterDistrict,
         region: filterRegion,
         city: filterCity,
         category: filterCategory,
@@ -1073,8 +1184,102 @@ export function MassMailerSection() {
                   </button>
                 </div>
 
-                {/* Filters Row */}
+                {/* 24x7 Multi-Domain Email DB Stats & Domain Selector */}
+                <div className="mb-3 p-2.5 rounded-lg bg-black/5 border border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                      24×7 HR &amp; Startup Harvester
+                    </span>
+                    <span className="text-neutral-700 font-medium">
+                      Total Unique Emails: <strong>{emailStats?.totalUniqueEmails ?? totalAvailableFirms}</strong>
+                      {emailStats ? ` (${emailStats.harvestedMultiDomainEmails} Multi-Domain + ${emailStats.csvUniqueEmails} CA Firms)` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleHarvestNow}
+                    disabled={isHarvesting}
+                    className="px-2.5 py-1 rounded bg-[#09090B] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {isHarvesting ? 'Harvesting...' : 'Harvest Fresh Emails'}
+                  </button>
+                </div>
+
+                {/* All-India State -> District Cascading Filter */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3 text-[12px]">
+                  <div>
+                    <label className="block text-neutral-600 mb-1 font-medium">India State</label>
+                    <select
+                      value={filterState}
+                      onChange={(e) => {
+                        setFilterState(e.target.value);
+                        setFilterDistrict('ALL');
+                      }}
+                      className="w-full p-1.5 glass-input rounded text-black font-medium"
+                    >
+                      <option value="ALL">All India (36 States/UTs)</option>
+                      {INDIA_STATES_AND_DISTRICTS.map((st) => (
+                        <option key={st.code} value={st.name}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-neutral-600 mb-1 font-medium">District / City</label>
+                    <select
+                      value={filterDistrict}
+                      onChange={(e) => setFilterDistrict(e.target.value)}
+                      className="w-full p-1.5 glass-input rounded text-black font-medium"
+                    >
+                      <option value="ALL">All Districts</option>
+                      {(
+                        INDIA_STATES_AND_DISTRICTS.find((s) => s.name === filterState)?.districts ||
+                        INDIA_STATES_AND_DISTRICTS.flatMap((s) => s.districts)
+                      ).map((dist) => (
+                        <option key={dist} value={dist}>
+                          {dist}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={handleCrawlDistrictNow}
+                      disabled={isCrawlingDistrict}
+                      className="w-full p-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {isCrawlingDistrict
+                        ? 'Crawling Agencies...'
+                        : filterDistrict !== 'ALL'
+                        ? `Crawl ${filterDistrict} Agencies`
+                        : 'Crawl Next India District'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filters Row */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-3 text-[12px]">
+                  <div>
+                    <label className="block text-neutral-600 mb-1 font-medium">Career Domain</label>
+                    <select
+                      value={filterDomain}
+                      onChange={(e) => setFilterDomain(e.target.value)}
+                      className="w-full p-1.5 glass-input rounded text-black font-semibold"
+                    >
+                      <option value="ALL">All Domains</option>
+                      {CAREER_DOMAINS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.shortLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div>
                     <label className="block text-neutral-600 mb-1 font-medium">Region</label>
                     <select
@@ -1295,9 +1500,59 @@ export function MassMailerSection() {
             <div className="pt-2 mt-2 border-t border-neutral-800 flex justify-between text-[10px] text-neutral-500">
               <span>Host: {smtpHost}:587</span>
               <span>Throttle: {throttleDelaySec}s/msg</span>
-              <span>Safe Ceiling: 450/day</span>
+              <span>
+                {accountQuota
+                  ? `${accountQuota.accountType}: ${accountQuota.dailyFreeRemaining}/${accountQuota.dailyFreeLimit} free today • ₹${accountQuota.costPerEmailInr}/mail • Credits: ₹${accountQuota.paidCreditsInr}`
+                  : 'Students: 25/day (₹0.50) | Pro: 20/day (₹1)'}
+              </span>
             </div>
           </div>
+
+          {/* Failed / Bounced Mail Credit Claim Form */}
+          <form onSubmit={handleSubmitBounceReport} className="glass-card rounded-xl p-4 space-y-2.5 text-[12px]">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-black m-0">Report Failed / Bounced Mail (Claim Credit)</h4>
+              <span className="text-[11px] text-neutral-500">Admin verifies SS &amp; refunds credits</span>
+            </div>
+            <textarea
+              rows={2}
+              value={bounceEmailsInput}
+              onChange={(e) => setBounceEmailsInput(e.target.value)}
+              placeholder="Failed email addresses (comma or newline separated)..."
+              className="w-full p-2 glass-input rounded text-black"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={bounceReasonInput}
+                onChange={(e) => setBounceReasonInput(e.target.value)}
+                placeholder="Reason (e.g. Address not found)"
+                className="px-2.5 py-1.5 glass-input rounded text-black"
+              />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => setBounceScreenshot(String(reader.result || ''));
+                  reader.readAsDataURL(file);
+                }}
+                className="text-[11px]"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="submit"
+                disabled={isSubmittingBounce}
+                className="px-3 py-1.5 rounded bg-[#09090B] text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {isSubmittingBounce ? 'Submitting...' : 'Submit Screenshot & Claim Credit'}
+              </button>
+              {bounceMsg && <span className="text-[11.5px] font-medium text-emerald-700">{bounceMsg}</span>}
+            </div>
+          </form>
         </div>
       </div>
     </div>

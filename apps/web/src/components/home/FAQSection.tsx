@@ -70,7 +70,7 @@ export function FAQSection() {
           Frequently Asked Questions
         </h2>
         <p className="text-[15px] text-neutral-600 leading-relaxed m-0">
-          Everything you need to know about the ₹99 Articleship Pass and ₹199 CA Career Pro Pass.
+          Everything you need to know about EZapply across Engineering, Law, Management, Finance &amp; CA, Healthcare, and Global Careers.
         </p>
       </div>
 

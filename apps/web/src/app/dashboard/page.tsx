@@ -18,7 +18,7 @@ import {
   LayoutDashboard,
   Send,
 } from 'lucide-react';
-import { JobDetail } from '@ca-career-os/shared';
+import { CareerDomain, inferCareerDomainFromText, JobDetail } from '@ca-career-os/shared';
 import { MassMailerSection } from '../../components/articleship/MassMailerSection';
 
 function DashboardContent() {
@@ -28,7 +28,7 @@ function DashboardContent() {
   const [mainView, setMainView] = useState<'OVERVIEW' | 'OUTREACH'>('OVERVIEW');
   const [applications, setApplications] = useState<any[]>([]);
   const [jobs, setJobs] = useState<JobDetail[]>([]);
-  const [selectedJobFilter, setSelectedJobFilter] = useState<'ALL' | 'TECH' | 'FINANCE' | 'PRODUCT' | 'ARTICLESHIP'>('ALL');
+  const [selectedJobFilter, setSelectedJobFilter] = useState<'ALL' | CareerDomain>('ALL');
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   // Sync query param tab
@@ -43,14 +43,19 @@ function DashboardContent() {
     let isMounted = true;
     async function loadDashboardData() {
       try {
-        const [appRes, jobRes] = await Promise.all([
+        const [appRes, jobRes, profileRes] = await Promise.all([
           isAuthenticated ? apiClient.get('/applications').catch(() => null) : Promise.resolve(null),
           apiClient.get<JobDetail[]>('/jobs?limit=300').catch(() => null),
+          isAuthenticated ? apiClient.get<any>('/career/profile').catch(() => null) : Promise.resolve(null),
         ]);
 
         if (isMounted) {
           if (appRes?.success && Array.isArray(appRes.data)) setApplications(appRes.data);
           if (jobRes?.success && Array.isArray(jobRes.data)) setJobs(jobRes.data);
+          const userDomain = profileRes?.data?.primaryDomain;
+          if (userDomain && Object.values(CareerDomain).includes(userDomain)) {
+            setSelectedJobFilter(userDomain as CareerDomain);
+          }
         }
       } catch {
         // Fallback gracefully
@@ -94,15 +99,14 @@ function DashboardContent() {
   );
 
   const displayedJobs =
-    selectedJobFilter === 'TECH'
-      ? techJobs
-      : selectedJobFilter === 'FINANCE'
-      ? financeJobs
-      : selectedJobFilter === 'PRODUCT'
-      ? productJobs
-      : selectedJobFilter === 'ARTICLESHIP'
-      ? articleships
-      : jobs;
+    selectedJobFilter === 'ALL'
+      ? jobs
+      : jobs.filter(
+          (j: any) =>
+            (j.domain ||
+              inferCareerDomainFromText(`${j.title} ${j.rawDescription || ''} ${j.caPathway || ''}`, j.opportunityType)) ===
+            selectedJobFilter
+        );
 
   return (
     <div className="flex flex-col gap-6 max-w-[1140px] mx-auto w-full text-black">
@@ -263,11 +267,12 @@ function DashboardContent() {
                 {/* Filter Tabs */}
                 <div className="inline-flex items-center gap-1 glass-pill p-1 text-[12px] flex-wrap">
                   {[
-                    { id: 'ALL', label: 'All' },
-                    { id: 'TECH', label: 'Tech & AI' },
-                    { id: 'PRODUCT', label: 'Product & Growth' },
-                    { id: 'FINANCE', label: 'Finance & CA' },
-                    { id: 'ARTICLESHIP', label: 'Articleships' },
+                    { id: 'ALL', label: 'All Careers' },
+                    { id: CareerDomain.ENGINEERING_TECH, label: 'Engineering' },
+                    { id: CareerDomain.LAW_POLICY, label: 'Law (LLB/LLM)' },
+                    { id: CareerDomain.BUSINESS_MANAGEMENT, label: 'BBA / MBA' },
+                    { id: CareerDomain.FINANCE_CA, label: 'Finance & CA' },
+                    { id: CareerDomain.HEALTHCARE_LIFE_SCIENCES, label: 'Healthcare' },
                   ].map((tab) => (
                     <button
                       key={tab.id}
