@@ -28,6 +28,7 @@ export default function OnboardingPage() {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [successComplete, setSuccessComplete] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -85,6 +86,7 @@ export default function OnboardingPage() {
 
   const handleSaveProfile = async (finish = false) => {
     setIsSaving(true);
+    setSaveError(null);
     const cleanProjects = formData.projects.filter((p) => p.title.trim().length > 0);
     const payload = {
       primaryDomain: formData.primaryDomain,
@@ -108,13 +110,13 @@ export default function OnboardingPage() {
         `${formData.headlineRole || 'Professional'} in ${formData.primaryDomain} targeting ${formData.targetCities.join(', ')}`,
     };
     try {
+      await apiClient.post('/career/profile', payload);
       if (typeof window !== 'undefined') {
         localStorage.setItem('ezapply_user_profile', JSON.stringify(payload));
       }
-      await apiClient.post('/career/profile', payload);
       if (finish) setSuccessComplete(true);
-    } catch {
-      if (finish) setSuccessComplete(true);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to save career profile. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -505,6 +507,12 @@ export default function OnboardingPage() {
                 className="w-full p-3 text-[13px] glass-input rounded-lg text-black"
               />
             </div>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[13px] font-medium">
+            {saveError}
           </div>
         )}
 

@@ -198,6 +198,7 @@ export class JobsController {
    * Sync authentic Multi-Portal scrapers and XML / RSS job feeds
    */
   @Post('sources/xml/sync')
+  @UseGuards(JwtAuthGuard, WorkspaceGuard)
   async syncXmlFeeds(@Query('providerId') providerId?: string) {
     const result = await this.jobsService.triggerSourceSync(providerId || 'multi_portal_scraper');
     return createSuccessResponse(result);
@@ -207,6 +208,7 @@ export class JobsController {
    * Trigger full multi-portal & scraper sync with real-time SMTP alert
    */
   @Post('sources/multi-portal/sync')
+  @UseGuards(JwtAuthGuard, WorkspaceGuard)
   async syncMultiPortalFeeds() {
     const result = await this.jobsService.triggerSourceSync();
     return createSuccessResponse(result);
@@ -292,6 +294,7 @@ export class JobsController {
    * Candidate report job for moderation review
    */
   @Post(':id/report')
+  @UseGuards(JwtAuthGuard)
   async reportJob(
     @Param('id') id: string,
     @Body() body: unknown,
@@ -317,6 +320,7 @@ export class JobsController {
    * Revalidate freshness of a specific listing
    */
   @Post(':id/revalidate')
+  @UseGuards(JwtAuthGuard)
   async revalidateJob(@Param('id') id: string) {
     const result = await this.jobsService.revalidateJob(id);
     return createSuccessResponse(result);

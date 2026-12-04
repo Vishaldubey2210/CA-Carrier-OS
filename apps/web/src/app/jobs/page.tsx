@@ -163,18 +163,18 @@ export default function JobsPage() {
       setErrorMsg(err.message || 'Failed to communicate with EZapply API.');
     }
 
-    // 2. Fetch candidate pipeline applications & saved listings (safe for demo / guest)
+    // 2. Fetch authenticated candidate pipeline applications & saved listings
     try {
       const [appsRes, savedRes] = await Promise.all([
-        apiClient.get<any[]>('/applications').catch(() => null),
-        apiClient.get<any[]>('/jobs/saved').catch(() => null),
+        apiClient.get<any[]>('/applications'),
+        apiClient.get<any[]>('/jobs/saved'),
       ]);
 
       if (appsRes?.success && Array.isArray(appsRes.data)) {
         const mapped: FrontendApplicationItem[] = appsRes.data.map((a: any) => ({
           id: a.id,
           jobId: a.jobId,
-          jobTitle: a.jobTitle || 'CA Professional Engagement',
+          jobTitle: a.jobTitle || 'Professional Engagement',
           companyName: a.companyName || 'Direct Verified Employer',
           status: a.status || ApplicationStatus.APPLIED,
           appliedDate: a.appliedDate ? a.appliedDate.split('T')[0] : new Date().toISOString().split('T')[0],
@@ -193,8 +193,8 @@ export default function JobsPage() {
         const ids = new Set<string>(savedRes.data.map((item: any) => item.jobId || item.id));
         setSavedJobIds(ids);
       }
-    } catch {
-      // Quiet fallback for unauthenticated guest or refreshing session
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to load your saved jobs and applications.');
     } finally {
       setIsLoading(false);
     }
@@ -294,8 +294,18 @@ export default function JobsPage() {
       } else {
         await apiClient.post(`/jobs/${jobId}/save`, { notes: 'Saved from EZapply Job Board' });
       }
-    } catch {
-      // Retain optimistic state
+    } catch (err: any) {
+      // Revert optimistic state on real API failure
+      setSavedJobIds((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlySaved) {
+          next.add(jobId);
+        } else {
+          next.delete(jobId);
+        }
+        return next;
+      });
+      setErrorMsg(err?.message || 'Failed to update saved job.');
     }
   };
 
@@ -321,19 +331,15 @@ export default function JobsPage() {
     try {
       await apiClient.post(`/jobs/${reportingJobTarget.id}/report`, {
         reason: reportReason,
-        details: reportNotes || 'Candidate flagged this vacancy for moderation review.',
+        comments: reportNotes || 'Candidate flagged this vacancy for moderation review.',
       });
       setReportSuccess(true);
       setTimeout(() => {
         setIsReportModalOpen(false);
         setReportSuccess(false);
       }, 1800);
-    } catch {
-      setReportSuccess(true);
-      setTimeout(() => {
-        setIsReportModalOpen(false);
-        setReportSuccess(false);
-      }, 1500);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to submit moderation report.');
     } finally {
       setIsReporting(false);
     }
@@ -373,8 +379,9 @@ export default function JobsPage() {
           prev.map((a) => (a.id === tempId ? { ...a, id: res.data.id } : a))
         );
       }
-    } catch {
-      // Retain optimistic update
+    } catch (err: any) {
+      setApplications((prev) => prev.filter((a) => a.id !== tempId));
+      setErrorMsg(err?.message || 'Failed to save application.');
     }
   };
 

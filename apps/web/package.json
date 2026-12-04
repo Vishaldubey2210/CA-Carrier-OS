@@ -11,7 +11,7 @@
     "start": "next start --port 3001",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test": "node --test test/**/*.test.mjs"
+    "test": "NODE_ENV=test node --test test/**/*.test.mjs"
   },
   "dependencies": {
     "@ca-career-os/shared": "workspace:*",

@@ -23,19 +23,19 @@ export function FinalCTA() {
         {/* Action Controls */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link
-            href="/jobs"
+            href="/register"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#09090B] hover:bg-neutral-800 text-white text-[14px] font-semibold transition-all shadow-md no-underline"
           >
             <Briefcase size={16} />
-            <span>Explore All Jobs</span>
+            <span>Create Free Account</span>
           </Link>
 
           <Link
-            href="/articleship"
+            href="/login"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg glass-pill text-[#09090B] hover:bg-white text-[14px] font-semibold transition-all no-underline"
           >
             <GraduationCap size={15} />
-            <span>Articleship &amp; Internships (₹99)</span>
+            <span>Sign In to Workspace</span>
           </Link>
         </div>
 

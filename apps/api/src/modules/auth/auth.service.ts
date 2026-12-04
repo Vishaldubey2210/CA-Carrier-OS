@@ -327,13 +327,21 @@ export class AuthService {
         where: { email: normalizedEmail },
       });
     } else {
+      if (process.env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableException('Authentication is unavailable. Database connection required in production.');
+      }
       user = this.memUsers.get(normalizedEmail) || null;
     }
 
-    const userId = user?.id || randomUUID();
-    const firstName = user?.firstName || rawInput.firstName || normalizedEmail.split('@')[0];
-    const lastName = user?.lastName || rawInput.lastName || '';
-    const role = (user?.role || rawInput.role || UserRole.CANDIDATE) as UserRole;
+    if (!user) {
+      globalAuthRateLimiter.recordFailure(rateLimitKey);
+      throw new UnauthorizedException('No account found for this email. Please create an account first.');
+    }
+
+    const userId = user.id;
+    const firstName = user.firstName || normalizedEmail.split('@')[0];
+    const lastName = user.lastName || '';
+    const role = (user.role || UserRole.CANDIDATE) as UserRole;
 
     const otpCode = crypto.randomInt(100000, 1000000).toString();
     const salt = crypto.randomBytes(16).toString('hex');
@@ -428,8 +436,8 @@ export class AuthService {
     globalAuthRateLimiter.checkRateLimit(rateLimitKey);
 
     if (!input.password) {
-      // Passwordless email OTP authentication
-      return await this.requestOtp({ email: normalizedEmail }, clientIp);
+      globalAuthRateLimiter.recordFailure(rateLimitKey);
+      throw new UnauthorizedException('Email and password are required to sign in.');
     }
 
     let user: {
@@ -508,6 +516,9 @@ export class AuthService {
         where: { id: input.challengeId },
       });
     } else {
+      if (process.env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableException('OTP verification is unavailable. Database connection required in production.');
+      }
       challenge = this.memChallenges.get(input.challengeId) || null;
     }
 
@@ -715,6 +726,9 @@ export class AuthService {
         include: { user: true },
       });
     } else {
+      if (process.env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableException('OTP resend is unavailable. Database connection required in production.');
+      }
       challenge = this.memChallenges.get(input.challengeId) || null;
     }
 
@@ -1243,7 +1257,7 @@ export class AuthService {
     existingFamilyId?: string,
     customExpiresIn?: number
   ): Promise<AuthResponseData> {
-    const expiresIn = customExpiresIn || 900; // default 15 minutes, or custom for demo
+    const expiresIn = customExpiresIn || 900; // default 15 minutes
     const accessToken = signJwt(
       {
         sub: user.id,

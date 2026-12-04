@@ -26,6 +26,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { useAuth } from '@/context/AuthContext';
 import {
   CAREER_DOMAINS,
   CareerDomain,
@@ -183,11 +184,14 @@ Mobile: {phone}
 };
 
 export function MassMailerSection() {
+  const { user } = useAuth();
+  const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
+
   // 1. SMTP State
-  const [smtpEmail, setSmtpEmail] = useState('');
+  const [smtpEmail, setSmtpEmail] = useState(user?.email || '');
   const [appPassword, setAppPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [senderName, setSenderName] = useState('Rahul Sharma');
+  const [senderName, setSenderName] = useState(fullName);
   const [smtpHost, setSmtpHost] = useState('smtp.gmail.com');
   const [smtpPort, setSmtpPort] = useState(587);
   const [showAdvancedSmtp, setShowAdvancedSmtp] = useState(false);
@@ -197,13 +201,13 @@ export function MassMailerSection() {
   const [isVerifyingSmtp, setIsVerifyingSmtp] = useState(false);
   const [smtpMessage, setSmtpMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // 2. Candidate Info State
-  const [candidateName, setCandidateName] = useState('Rahul Sharma');
-  const [icaiRegNo, setIcaiRegNo] = useState('WRO0786542');
-  const [interStatus, setInterStatus] = useState('Both Groups Cleared (1st Attempt)');
-  const [candidateCity, setCandidateCity] = useState('Mumbai');
-  const [phone, setPhone] = useState('+91 98765 43210');
-  const [linkedinUrl, setLinkedinUrl] = useState('https://linkedin.com/in/ca-rahul-sharma');
+  // 2. Candidate Info State (populated from real account & career profile)
+  const [candidateName, setCandidateName] = useState(fullName);
+  const [icaiRegNo, setIcaiRegNo] = useState('');
+  const [interStatus, setInterStatus] = useState('');
+  const [candidateCity, setCandidateCity] = useState('');
+  const [phone, setPhone] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
 
   // 3. Email Template State
   type TemplateKey = 'TECH_ENGINEERING' | 'FINANCE_CONSULTING' | 'LEGAL_COMPLIANCE' | 'ARTICLESHIP' | 'INDUSTRIAL_TRAINING' | 'QUALIFIED_JOB';
@@ -295,21 +299,37 @@ export function MassMailerSection() {
 
   // Fetch saved SMTP status, user's domain, email stats & initial targets on mount
   useEffect(() => {
-    try {
-      const cached = localStorage.getItem('ezapply_user_profile');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed?.primaryDomain && Object.values(CareerDomain).includes(parsed.primaryDomain)) {
-          setFilterDomain(parsed.primaryDomain);
-        }
+    if (user) {
+      const name = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+      if (name) {
+        setCandidateName((prev) => prev || name);
+        setSenderName((prev) => prev || name);
       }
-    } catch {
-      // Ignore
+      if (user.email) {
+        setSmtpEmail((prev) => prev || user.email);
+      }
     }
+    apiClient
+      .get<any>('/career/profile')
+      .then((res) => {
+        const p = res?.data;
+        if (!p) return;
+        if (p.primaryDomain && Object.values(CareerDomain).includes(p.primaryDomain)) {
+          setFilterDomain(p.primaryDomain);
+        }
+        if (p.phone) setPhone((prev) => prev || p.phone);
+        if (p.linkedinUrl) setLinkedinUrl((prev) => prev || p.linkedinUrl);
+        if (p.icaiMembershipNo) setIcaiRegNo((prev) => prev || p.icaiMembershipNo);
+        if (Array.isArray(p.targetCities) && p.targetCities[0]) {
+          setCandidateCity((prev) => prev || p.targetCities[0]);
+        }
+      })
+      .catch(() => {});
+
     fetchSmtpStatus();
     fetchEmailStats();
     fetchAccountQuota();
-  }, []);
+  }, [user]);
 
   // Refetch targets when filters change
   useEffect(() => {

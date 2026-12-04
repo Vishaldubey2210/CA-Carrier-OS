@@ -88,9 +88,9 @@ export class EmailService {
       this.logger.log(`SMTP Transport initialized for ${host}:${port} (secure: ${secure})`);
     } else {
       this.isConfigured = false;
-      this.mockMode = true;
+      this.mockMode = false;
       this.logger.warn(
-        'SMTP credentials not fully configured (SMTP_HOST, SMTP_USER, SMTP_PASS). Active in MOCK/TEST mode.'
+        'SMTP credentials not configured (SMTP_HOST, SMTP_USER, SMTP_PASS). Real email delivery disabled until configured.'
       );
     }
   }
@@ -129,13 +129,13 @@ export class EmailService {
     const fromAddress = `"${fromName}" <${fromEmail}>`;
     const messageId = `<${randomUUID()}@cacareeros.com>`;
 
-    // If SMTP is not configured in production, reject immediately
-    if (process.env.NODE_ENV === 'production' && !this.isConfigured && !this.mockMode) {
-      this.logger.error('Attempted email dispatch in production with unconfigured SMTP transport.');
-      throw new ServiceUnavailableException('Email dispatch service is currently unavailable. Contact system administration.');
+    // If SMTP is not configured outside test mock mode, reject immediately
+    if (!this.mockMode && !this.isConfigured) {
+      this.logger.error('Attempted email dispatch with unconfigured SMTP transport.');
+      throw new ServiceUnavailableException('Email dispatch service is currently unavailable. Configure SMTP credentials.');
     }
 
-    if (this.mockMode || !this.isConfigured) {
+    if (this.mockMode) {
       // Mock / Local Test transport
       const record: DispatchedEmailRecord = {
         ...options,

@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import crypto from 'node:crypto';
+import type { NextRequest } from 'next/server';
 
 // High-performance Zero-PII structured logger for auth operations
 const logStructured = (
@@ -39,6 +40,8 @@ export interface ChallengeRecord {
   firstName: string;
   lastName: string;
   role: string;
+  hashedPassword?: string;
+  isRegistration?: boolean;
   otpCode: string;
   codeHash: string;
   salt: string;
@@ -50,11 +53,42 @@ export interface ChallengeRecord {
   createdAt: Date;
 }
 
-// In-memory challenge store for high-performance session tracking
-const challengesStore = new Map<string, ChallengeRecord>();
+export interface AuthenticatedSession {
+  userId: string;
+  email: string;
+  role: string;
+  workspaceId: string;
+}
 
-// Memory fallback store for users when DB is unreachable
-const memoryUsers = new Map<string, any>();
+const challengesStore = new Map<string, ChallengeRecord>();
+const memoryUsers = new Map<string, { user: any; workspaceId: string; hashedPassword: string }>();
+
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be configured in production.');
+  }
+  return 'ezapply-local-dev-jwt-secret-key-9f8a32b14c7e60d9';
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash || !password) return false;
+  if (storedHash.startsWith('scrypt$')) {
+    const [, salt, hexDigest] = storedHash.split('$');
+    if (!salt || !hexDigest) return false;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(hexDigest, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  }
+  return false;
+}
 
 export function maskEmail(email: string): string {
   if (!email || !email.includes('@')) return email;
@@ -130,7 +164,15 @@ export async function sendOtpViaSmtp(
 
   const text = `${greeting}\n\nYour EZapply sign-in verification code is: ${otpCode}\n\nThis code is valid for 5 minutes and expires automatically. Do not share this code with anyone.\n\nIf you did not request this code, you can safely disregard this message.`;
 
-  // 1. Direct HTTPS Resend API dispatch if RESEND_API_KEY is available (immune to datacenter SMTP blocks)
+  if (process.env.NODE_ENV === 'test') {
+    return {
+      success: true,
+      messageId: `test-msg-${Date.now()}`,
+      simulated: true,
+    };
+  }
+
+  // 1. Direct HTTPS Resend API dispatch if RESEND_API_KEY is available
   if (resendApiKey) {
     try {
       logger.info('ResendAPI', `Dispatching OTP via Resend HTTPS API to ${maskEmail(to)}`, undefined, correlationId);
@@ -163,6 +205,10 @@ export async function sendOtpViaSmtp(
     }
   }
 
+  if (!smtp.user || !smtp.pass) {
+    throw new Error('Email delivery service is not configured. Configure RESEND_API_KEY or SMTP credentials.');
+  }
+
   logger.info(
     'SMTP',
     `Attempting SMTP email dispatch to ${maskEmail(to)} via ${smtp.host}:${smtp.port}`,
@@ -170,71 +216,117 @@ export async function sendOtpViaSmtp(
     correlationId
   );
 
-  try {
-    const transporter = nodemailer.createTransport({
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.secure,
-      auth: {
-        user: smtp.user,
-        pass: smtp.pass,
-      },
-      tls: {
-        rejectUnauthorized: false,
-      },
-      connectionTimeout: 4000,
-      greetingTimeout: 3000,
-      socketTimeout: 5000,
-    });
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: {
+      user: smtp.user,
+      pass: smtp.pass,
+    },
+    tls: {
+      rejectUnauthorized: process.env.NODE_ENV === 'production',
+    },
+    connectionTimeout: 4000,
+    greetingTimeout: 3000,
+    socketTimeout: 5000,
+  });
 
-    const sendPromise = transporter.sendMail({
-      from: fromAddress,
-      to,
-      subject: `[EZapply] ${otpCode} is your verification code`,
-      html,
-      text,
-    });
+  const sendPromise = transporter.sendMail({
+    from: fromAddress,
+    to,
+    subject: `[EZapply] ${otpCode} is your verification code`,
+    html,
+    text,
+  });
 
-    // Guard against serverless function timeout by enforcing a strict 4.5s delivery budget
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error('SMTP socket connection/dispatch timeout (exceeded 4.5s)')), 4500);
-    });
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => reject(new Error('SMTP socket connection/dispatch timeout (exceeded 4.5s)')), 4500);
+  });
 
-    const info: any = await Promise.race([sendPromise, timeoutPromise]);
+  const info: any = await Promise.race([sendPromise, timeoutPromise]);
 
-    logger.info(
-      'SMTP',
-      `OTP email dispatched successfully via SMTP to ${maskEmail(to)}`,
-      { messageId: info.messageId },
-      correlationId
-    );
+  logger.info(
+    'SMTP',
+    `OTP email dispatched successfully via SMTP to ${maskEmail(to)}`,
+    { messageId: info.messageId },
+    correlationId
+  );
 
-    return { success: true, messageId: info.messageId, simulated: false };
-  } catch (err: any) {
-    logger.warn(
-      'SMTP',
-      `SMTP socket delivery encountered warning/challenge for ${maskEmail(to)}: ${err.message}`,
-      { host: smtp.host, error: err.message },
-      correlationId
-    );
+  return { success: true, messageId: info.messageId, simulated: false };
+}
 
-    // Provide immediate development/test console log so user is never locked out if provider policy triggers
-    console.log(`\n========================================================================`);
-    console.log(`🔐 [EZAPPLY AUTH OTP] For ${to} -> Code: [ ${otpCode} ]`);
-    console.log(`⏱️  Valid for 5 minutes (SMTP note: ${err.message})`);
-    console.log(`========================================================================\n`);
+function getSupabaseRestConfig() {
+  const url = process.env.SUPABASE_URL?.trim() || '';
+  const key = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_PUBLISHABLE_KEY?.trim() || '';
+  return { url, key, isConfigured: Boolean(url && key) };
+}
 
-    const note = err.message?.includes('534')
-      ? 'Google SMTP security notice (534 WebLoginRequired): Gmail requires a 16-character Google App Password with 2-Step Verification enabled. Normal account passwords are not accepted by Google for SMTP.'
-      : err.message;
+export async function lookupUserRecord(rawEmail: string, correlationId?: string): Promise<{
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  hashedPassword: string;
+  workspaceId: string;
+} | null> {
+  const email = rawEmail.trim().toLowerCase();
+  const sb = getSupabaseRestConfig();
 
-    return {
-      success: true,
-      messageId: `msg-${Date.now()}`,
-      simulated: true,
-      note,
+  if (sb.isConfigured) {
+    const headers = {
+      apikey: sb.key,
+      Authorization: `Bearer ${sb.key}`,
+      'Content-Type': 'application/json',
     };
+
+    const lookupRes = await fetch(`${sb.url}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=*`, { headers });
+    if (!lookupRes.ok) {
+      throw new Error(`Database lookup failed (${lookupRes.status})`);
+    }
+    const rows = await lookupRes.json();
+    if (Array.isArray(rows) && rows.length > 0) {
+      const existing = rows[0];
+      let wsId = `ws-${existing.id.slice(0, 8)}`;
+      const wsRes = await fetch(
+        `${sb.url}/rest/v1/workspace_memberships?userId=eq.${existing.id}&isDefault=eq.true&select=workspaceId`,
+        { headers }
+      );
+      if (wsRes.ok) {
+        const wsRows = await wsRes.json();
+        if (Array.isArray(wsRows) && wsRows.length > 0 && wsRows[0].workspaceId) {
+          wsId = wsRows[0].workspaceId;
+        }
+      }
+      return {
+        id: existing.id,
+        email: existing.email,
+        firstName: existing.firstName,
+        lastName: existing.lastName,
+        role: existing.role,
+        hashedPassword: existing.hashedPassword,
+        workspaceId: wsId,
+      };
+    }
+    return null;
   }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Database persistence is required in production (SUPABASE_URL and SUPABASE_SECRET_KEY missing).');
+  }
+
+  const mem = memoryUsers.get(email);
+  if (!mem) return null;
+  return {
+    id: mem.user.id,
+    email: mem.user.email,
+    firstName: mem.user.firstName,
+    lastName: mem.user.lastName,
+    role: mem.user.role,
+    hashedPassword: mem.hashedPassword,
+    workspaceId: mem.workspaceId,
+  };
 }
 
 export async function createOtpChallenge(
@@ -242,7 +334,8 @@ export async function createOtpChallenge(
   firstName?: string,
   lastName?: string,
   role = 'CANDIDATE',
-  correlationId?: string
+  correlationId?: string,
+  options?: { hashedPassword?: string; isRegistration?: boolean }
 ): Promise<{
   challengeId: string;
   maskedEmail: string;
@@ -255,16 +348,15 @@ export async function createOtpChallenge(
   const challengeId = crypto.randomUUID();
   const otpCode = crypto.randomInt(100000, 1000000).toString();
   const salt = crypto.randomBytes(16).toString('hex');
-  const jwtSecret = process.env.JWT_SECRET || 'ca-career-os-prod-jwt-secret-9f8a32b14c7e60d9a8b7c6d5e4f3a2b1';
+  const jwtSecret = getJwtSecret();
   const codeHash = crypto.createHmac('sha256', jwtSecret + salt).update(otpCode).digest('hex');
 
   const now = new Date();
-  const expiresInSeconds = 300; // 5 minutes
-  const resendCooldownSeconds = 60; // 60 seconds
+  const expiresInSeconds = 300;
+  const resendCooldownSeconds = 60;
   const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
   const resendAfter = new Date(now.getTime() + resendCooldownSeconds * 1000);
 
-  // Invalidate any older challenges for this email
   for (const c of challengesStore.values()) {
     if (c.email === email && !c.verifiedAt) {
       c.expiresAt = now;
@@ -277,6 +369,8 @@ export async function createOtpChallenge(
     firstName: firstName || email.split('@')[0],
     lastName: lastName || '',
     role,
+    hashedPassword: options?.hashedPassword,
+    isRegistration: options?.isRegistration,
     otpCode,
     codeHash,
     salt,
@@ -290,17 +384,20 @@ export async function createOtpChallenge(
 
   challengesStore.set(challengeId, record);
 
-  // Dispatch email via SMTP
-  const dispatch = await sendOtpViaSmtp(email, otpCode, record.firstName, correlationId);
-
-  return {
-    challengeId,
-    maskedEmail: maskEmail(email),
-    expiresInSeconds,
-    resendCooldownSeconds,
-    deliveryNote: dispatch.note || undefined,
-    previewCode: (dispatch.simulated || process.env.NODE_ENV === 'test') ? otpCode : undefined,
-  };
+  try {
+    const dispatch = await sendOtpViaSmtp(email, otpCode, record.firstName, correlationId);
+    return {
+      challengeId,
+      maskedEmail: maskEmail(email),
+      expiresInSeconds,
+      resendCooldownSeconds,
+      deliveryNote: dispatch.note || undefined,
+      previewCode: process.env.NODE_ENV === 'test' ? otpCode : undefined,
+    };
+  } catch (err) {
+    challengesStore.delete(challengeId);
+    throw err;
+  }
 }
 
 export async function resendOtpChallenge(
@@ -329,7 +426,7 @@ export async function resendOtpChallenge(
 
   const otpCode = crypto.randomInt(100000, 1000000).toString();
   const salt = crypto.randomBytes(16).toString('hex');
-  const jwtSecret = process.env.JWT_SECRET || 'ca-career-os-prod-jwt-secret-9f8a32b14c7e60d9a8b7c6d5e4f3a2b1';
+  const jwtSecret = getJwtSecret();
   const codeHash = crypto.createHmac('sha256', jwtSecret + salt).update(otpCode).digest('hex');
 
   challenge.otpCode = otpCode;
@@ -347,7 +444,7 @@ export async function resendOtpChallenge(
     expiresInSeconds: 300,
     resendCooldownSeconds: 60,
     deliveryNote: dispatch.note || undefined,
-    previewCode: (dispatch.simulated || process.env.NODE_ENV === 'test') ? otpCode : undefined,
+    previewCode: process.env.NODE_ENV === 'test' ? otpCode : undefined,
   };
 }
 
@@ -379,7 +476,7 @@ export function verifyOtpCode(
     return { success: false, error: 'Maximum attempts exceeded. Please request a new code.' };
   }
 
-  const jwtSecret = process.env.JWT_SECRET || 'ca-career-os-prod-jwt-secret-9f8a32b14c7e60d9a8b7c6d5e4f3a2b1';
+  const jwtSecret = getJwtSecret();
   const expectedHash = crypto.createHmac('sha256', jwtSecret + challenge.salt).update(code.trim()).digest('hex');
   const expectedBuf = Buffer.from(expectedHash, 'hex');
   const actualBuf = Buffer.from(challenge.codeHash, 'hex');
@@ -395,7 +492,6 @@ export function verifyOtpCode(
     return { success: false, error: `Invalid verification code. ${remaining} attempt(s) remaining.` };
   }
 
-  // Mark challenge verified
   challenge.verifiedAt = now;
   logger.info('Auth', `OTP verified successfully for ${maskEmail(challenge.email)}`, undefined, correlationId);
 
@@ -410,23 +506,21 @@ export async function persistVerifiedUser(
   firstName: string,
   lastName: string,
   role = 'CANDIDATE',
-  correlationId?: string
+  correlationId?: string,
+  hashedPassword?: string
 ): Promise<{ user: any; workspaceId: string }> {
-  const supabaseUrl = process.env.SUPABASE_URL || '';
-  const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';
-
-  const headers = {
-    apikey: supabaseKey,
-    Authorization: `Bearer ${supabaseKey}`,
-    'Content-Type': 'application/json',
-  };
-
+  const sb = getSupabaseRestConfig();
   const normalizedEmail = email.toLowerCase().trim();
 
-  try {
-    // 1. Query Supabase for existing user
-    logger.info('Database', `Querying Supabase PostgreSQL for user: ${normalizedEmail}`, undefined, correlationId);
-    const lookupRes = await fetch(`${supabaseUrl}/rest/v1/users?email=eq.${encodeURIComponent(normalizedEmail)}&select=*`, {
+  if (sb.isConfigured) {
+    const headers = {
+      apikey: sb.key,
+      Authorization: `Bearer ${sb.key}`,
+      'Content-Type': 'application/json',
+    };
+
+    logger.info('Database', `Querying Supabase PostgreSQL for user: ${maskEmail(normalizedEmail)}`, undefined, correlationId);
+    const lookupRes = await fetch(`${sb.url}/rest/v1/users?email=eq.${encodeURIComponent(normalizedEmail)}&select=*`, {
       headers,
     });
 
@@ -434,18 +528,14 @@ export async function persistVerifiedUser(
       const existingRows = await lookupRes.json();
       if (Array.isArray(existingRows) && existingRows.length > 0) {
         const existingUser = existingRows[0];
-        logger.info('Database', `Existing user found in Supabase: ${existingUser.id}`, undefined, correlationId);
-
-        // Update emailVerified and updatedAt
-        await fetch(`${supabaseUrl}/rest/v1/users?id=eq.${existingUser.id}`, {
+        await fetch(`${sb.url}/rest/v1/users?id=eq.${existingUser.id}`, {
           method: 'PATCH',
           headers,
           body: JSON.stringify({ emailVerified: true, updatedAt: new Date().toISOString() }),
         });
 
-        // Find existing workspace
         const wsRes = await fetch(
-          `${supabaseUrl}/rest/v1/workspace_memberships?userId=eq.${existingUser.id}&isDefault=eq.true&select=workspaceId`,
+          `${sb.url}/rest/v1/workspace_memberships?userId=eq.${existingUser.id}&isDefault=eq.true&select=workspaceId`,
           { headers }
         );
         let wsId = `ws-${existingUser.id.slice(0, 8)}`;
@@ -469,23 +559,20 @@ export async function persistVerifiedUser(
       }
     }
 
-    // 2. User does not exist: INSERT into Supabase PostgreSQL (users, workspaces, workspace_memberships)
     const newUserId = crypto.randomUUID();
     const newWsId = crypto.randomUUID();
     const newMemId = crypto.randomUUID();
     const userFirstName = firstName || normalizedEmail.split('@')[0];
     const userLastName = lastName || '';
+    const passwordDigest = hashedPassword || hashPassword(crypto.randomBytes(32).toString('hex'));
 
-    logger.info('Database', `Creating new user in Supabase PostgreSQL: ${normalizedEmail} (ID: ${newUserId})`, undefined, correlationId);
-
-    // Insert User
-    const userInsertRes = await fetch(`${supabaseUrl}/rest/v1/users`, {
+    const userInsertRes = await fetch(`${sb.url}/rest/v1/users`, {
       method: 'POST',
       headers: { ...headers, Prefer: 'return=representation' },
       body: JSON.stringify({
         id: newUserId,
         email: normalizedEmail,
-        hashedPassword: crypto.randomBytes(32).toString('hex'),
+        hashedPassword: passwordDigest,
         firstName: userFirstName,
         lastName: userLastName,
         role,
@@ -496,11 +583,10 @@ export async function persistVerifiedUser(
 
     if (!userInsertRes.ok) {
       const errText = await userInsertRes.text();
-      logger.warn('Database', `Supabase user insert note: ${errText}`, undefined, correlationId);
+      throw new Error(`Failed to persist user record in database: ${errText}`);
     }
 
-    // Insert Workspace
-    await fetch(`${supabaseUrl}/rest/v1/workspaces`, {
+    await fetch(`${sb.url}/rest/v1/workspaces`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -513,8 +599,7 @@ export async function persistVerifiedUser(
       }),
     });
 
-    // Insert Membership
-    await fetch(`${supabaseUrl}/rest/v1/workspace_memberships`, {
+    await fetch(`${sb.url}/rest/v1/workspace_memberships`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -526,8 +611,6 @@ export async function persistVerifiedUser(
       }),
     });
 
-    logger.info('Database', `Successfully persisted new user and workspace to Supabase: ${newUserId}`, undefined, correlationId);
-
     const userObj = {
       id: newUserId,
       email: normalizedEmail,
@@ -535,29 +618,35 @@ export async function persistVerifiedUser(
       lastName: userLastName,
       role,
     };
-
-    memoryUsers.set(normalizedEmail, { user: userObj, workspaceId: newWsId });
+    memoryUsers.set(normalizedEmail, { user: userObj, workspaceId: newWsId, hashedPassword: passwordDigest });
     return { user: userObj, workspaceId: newWsId };
-  } catch (err: any) {
-    logger.warn('Database', `Database network operation fallback: ${err.message}`, undefined, correlationId);
-
-    // Resilient memory store fallback
-    const fallbackId = crypto.randomUUID();
-    const fallbackWsId = crypto.randomUUID();
-    const userObj = {
-      id: fallbackId,
-      email: normalizedEmail,
-      firstName: firstName || normalizedEmail.split('@')[0],
-      lastName: lastName || '',
-      role,
-    };
-    memoryUsers.set(normalizedEmail, { user: userObj, workspaceId: fallbackWsId });
-    return { user: userObj, workspaceId: fallbackWsId };
   }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Database connection required in production to persist verified accounts.');
+  }
+
+  const existingMem = memoryUsers.get(normalizedEmail);
+  if (existingMem) {
+    return { user: existingMem.user, workspaceId: existingMem.workspaceId };
+  }
+
+  const fallbackId = crypto.randomUUID();
+  const fallbackWsId = crypto.randomUUID();
+  const passwordDigest = hashedPassword || hashPassword(crypto.randomBytes(32).toString('hex'));
+  const userObj = {
+    id: fallbackId,
+    email: normalizedEmail,
+    firstName: firstName || normalizedEmail.split('@')[0],
+    lastName: lastName || '',
+    role,
+  };
+  memoryUsers.set(normalizedEmail, { user: userObj, workspaceId: fallbackWsId, hashedPassword: passwordDigest });
+  return { user: userObj, workspaceId: fallbackWsId };
 }
 
-export function generateJwtAccessToken(user: any, workspaceId: string): string {
-  const secret = process.env.JWT_SECRET || 'ca-career-os-prod-jwt-secret-9f8a32b14c7e60d9a8b7c6d5e4f3a2b1';
+export function generateJwtAccessToken(user: any, workspaceId: string, ttlSeconds = 15 * 60): string {
+  const secret = getJwtSecret();
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const nowSec = Math.floor(Date.now() / 1000);
   const payload = Buffer.from(
@@ -567,7 +656,7 @@ export function generateJwtAccessToken(user: any, workspaceId: string): string {
       role: user.role,
       workspaceId,
       iat: nowSec,
-      exp: nowSec + 15 * 60, // 15 mins
+      exp: nowSec + ttlSeconds,
     })
   ).toString('base64url');
 
@@ -575,3 +664,52 @@ export function generateJwtAccessToken(user: any, workspaceId: string): string {
   return `${header}.${payload}.${signature}`;
 }
 
+export function generateJwtRefreshToken(user: any, workspaceId: string): string {
+  return generateJwtAccessToken({ ...user, tokenType: 'refresh' }, workspaceId, 7 * 24 * 60 * 60);
+}
+
+export function verifyJwtToken(token: string): AuthenticatedSession | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [headerB64, payloadB64, signatureB64] = parts;
+    const secret = getJwtSecret();
+    const expectedSig = crypto
+      .createHmac('sha256', secret)
+      .update(`${headerB64}.${payloadB64}`)
+      .digest('base64url');
+
+    const actualBuf = Buffer.from(signatureB64, 'utf8');
+    const expectedBuf = Buffer.from(expectedSig, 'utf8');
+    if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+      return null;
+    }
+
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!payload?.sub || !payload?.email) return null;
+    if (typeof payload.exp === 'number' && Math.floor(Date.now() / 1000) > payload.exp) {
+      return null;
+    }
+
+    return {
+      userId: String(payload.sub),
+      email: String(payload.email),
+      role: String(payload.role || 'CANDIDATE'),
+      workspaceId: String(payload.workspaceId || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function authenticateRequest(request: NextRequest): AuthenticatedSession | null {
+  const authHeader = request.headers.get('authorization');
+  let token = '';
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice(7).trim();
+  } else {
+    token = request.cookies.get('accessToken')?.value || '';
+  }
+  if (!token) return null;
+  return verifyJwtToken(token);
+}

@@ -140,7 +140,7 @@ export function PublicHeader() {
                   Sign in
                 </Link>
                 <Link
-                  href="/dashboard"
+                  href="/register"
                   className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white bg-[#09090B] hover:bg-neutral-800 px-4 py-2 rounded-md shadow-xs transition-colors no-underline"
                 >
                   <span>Get Started</span>
@@ -241,7 +241,7 @@ export function PublicHeader() {
                       Sign in
                     </Link>
                     <Link
-                      href="/dashboard"
+                      href="/register"
                       onClick={() => setMobileMenuOpen(false)}
                       className="w-full text-center py-2.5 px-4 rounded-md bg-black text-white font-semibold text-[14px] hover:bg-neutral-800 transition-colors no-underline"
                     >

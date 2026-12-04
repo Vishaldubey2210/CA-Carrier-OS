@@ -160,6 +160,26 @@ describe('Phase 2: Authentication, Identity & Workspace Security Suite', () => {
       },
       (err) => err.status === 401
     );
+
+    // Demo bypass headers and synthetic demo tokens must all be rejected with 401
+    for (const demoHeaders of [
+      { 'x-demo-mode': 'true' },
+      { 'x-demo-role': 'ADMIN' },
+      { authorization: 'Bearer demo-token' },
+      { authorization: 'Bearer demo-admin' },
+      { 'x-workspace-id': '00000000-0000-0000-0000-0000000001w3' },
+    ]) {
+      assert.throws(
+        () => {
+          jwtGuard.canActivate({
+            switchToHttp: () => ({
+              getRequest: () => ({ headers: demoHeaders }),
+            }),
+          });
+        },
+        (err) => err.status === 401
+      );
+    }
   });
 
   test('5. Candidate A cannot access Candidate B private workspace', async () => {

@@ -38,8 +38,6 @@ const PUBLIC_MARKETING_ROUTES = [
   '/careers',
 ];
 
-const OPEN_DIRECTORY_ROUTES = ['/jobs', '/articleship'];
-
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -53,15 +51,11 @@ export function AppShell({ children }: AppShellProps) {
   );
 
   // 2. Public Marketing & Informational Routes
-  const isMarketingPage = PUBLIC_MARKETING_ROUTES.includes(normalizedPath);
+  const isMarketingPage =
+    PUBLIC_MARKETING_ROUTES.includes(normalizedPath) || normalizedPath.startsWith('/careers/');
 
-  // 3. Open Directory Routes (accessible to both guests and logged-in users)
-  const isOpenDirectoryPage = OPEN_DIRECTORY_ROUTES.some(
-    (route) => normalizedPath === route || normalizedPath.startsWith(route + '/')
-  );
-
-  // 4. Protected Workspace Routes (Dashboard, Career, Resumes, etc.)
-  const isProtectedRoute = !isAuthPage && !isMarketingPage && !isOpenDirectoryPage;
+  // 3. Protected Workspace & Application Routes (Account required for Jobs, Articleship, Dashboard, Mailer, Resumes, etc.)
+  const isProtectedRoute = !isAuthPage && !isMarketingPage;
 
   // Handle protected route redirection
   useEffect(() => {
@@ -82,19 +76,6 @@ export function AppShell({ children }: AppShellProps) {
 
   // Public marketing pages: Public header + content + public footer
   if (isMarketingPage) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--page-background)' }}>
-        <div className="bg-mesh" />
-        <PublicHeader />
-        <main style={{ flex: 1, position: 'relative', zIndex: 1 }}>{children}</main>
-        <PublicFooter />
-      </div>
-    );
-  }
-
-  // Open directory pages (Jobs & Articleship) when guest:
-  // Render with Public Header & Footer (clean portal without unauthorized dashboard shell)
-  if (isOpenDirectoryPage && !isAuthenticated) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative', background: 'var(--page-background)' }}>
         <div className="bg-mesh" />

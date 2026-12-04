@@ -112,6 +112,7 @@ const FEATURED_OPPORTUNITIES: SampleJob[] = [
 
 export function HeroSection() {
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<
@@ -183,15 +184,15 @@ export function HeroSection() {
         {/* Primary Action Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
-            href="/jobs"
+            href={isAuthenticated ? '/jobs' : '/register?returnUrl=/jobs'}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#09090B] hover:bg-neutral-800 text-white text-[14px] font-semibold transition-all shadow-md no-underline"
           >
             <Briefcase size={16} />
-            <span>Explore All Careers</span>
+            <span>{isAuthenticated ? 'Explore All Careers' : 'Create Account & Explore'}</span>
           </Link>
 
           <Link
-            href="/onboarding"
+            href={isAuthenticated ? '/onboarding' : '/register?returnUrl=/onboarding'}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg glass-pill text-[#09090B] hover:bg-white text-[14px] font-semibold transition-all no-underline"
           >
             <GraduationCap size={15} />
@@ -199,20 +200,22 @@ export function HeroSection() {
           </Link>
 
           <Link
-            href="/dashboard?tab=outreach"
+            href={isAuthenticated ? '/dashboard?tab=outreach' : '/register?returnUrl=/dashboard?tab=outreach'}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg glass-pill text-neutral-700 hover:text-black text-[13px] font-semibold transition-all no-underline"
           >
             <Mail size={14} />
             <span>Cold Mailer</span>
           </Link>
 
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-[13px] text-neutral-600 hover:text-black transition-colors cursor-pointer no-underline"
-          >
-            <span>Sign In</span>
-            <ArrowRight size={13} />
-          </Link>
+          {!isAuthenticated && (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-[13px] text-neutral-600 hover:text-black transition-colors cursor-pointer no-underline"
+            >
+              <span>Sign In</span>
+              <ArrowRight size={13} />
+            </Link>
+          )}
         </div>
       </div>
 

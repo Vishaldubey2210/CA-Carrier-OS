@@ -5,23 +5,33 @@ import path from 'node:path';
 import jobsData from '@/data/jobs_store.json';
 import { logger } from '@/lib/logger';
 import {
+  authenticateRequest,
   createOtpChallenge,
-  verifyOtpCode,
-  persistVerifiedUser,
   generateJwtAccessToken,
-  resendOtpChallenge,
+  generateJwtRefreshToken,
+  hashPassword,
+  lookupUserRecord,
   maskEmail,
+  persistVerifiedUser,
+  resendOtpChallenge,
+  verifyJwtToken,
+  verifyOtpCode,
+  verifyPassword,
 } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-// Sovereign in-memory runtime cache for serverless execution
-const applicationsStore: any[] = [];
-const savedJobsStore: Set<string> = new Set();
-const candidateProfilesStore: Map<string, any> = new Map();
-const userResumesStore: Map<string, any[]> = new Map();
-let savedSmtpConfig: { email: string; maskedEmail: string; senderName: string; host: string; port: number; isVerified: boolean; appPassword: string } | null = null;
+// Tenant-isolated per-user serverless stores (never shared globally across users)
+const applicationsByUser = new Map<string, any[]>();
+const savedJobsByUser = new Map<string, Set<string>>();
+const candidateProfilesStore = new Map<string, any>();
+const userResumesStore = new Map<string, any[]>();
+const smtpConfigByUser = new Map<
+  string,
+  { email: string; maskedEmail: string; senderName: string; host: string; port: number; isVerified: boolean; appPassword: string }
+>();
+const studentProfileByUser = new Map<string, any>();
 
 function loadDirectoryTargets() {
   const candidates = [
@@ -48,13 +58,7 @@ function loadDirectoryTargets() {
       if (out.length > 0) return out;
     }
   }
-  return [
-    { firmName: 'BSR & Co. LLP (KPMG)', email: 'articleship@bsraffiliates.com', primaryCity: 'Mumbai', region: 'WIRC', category: 'Big 4 Network' },
-    { firmName: 'Deloitte Haskins & Sells', email: 'campus@deloitte.com', primaryCity: 'Bengaluru', region: 'SIRC', category: 'Big 4 Network' },
-    { firmName: 'Singhi & Co.', email: 'careers@singhico.com', primaryCity: 'New Delhi', region: 'NIRC', category: 'National CA Firm' },
-    { firmName: 'Haribhakti & Co. LLP', email: 'hr@haribhakti.co.in', primaryCity: 'Mumbai', region: 'WIRC', category: 'National CA Firm' },
-    { firmName: 'Grant Thornton Bharat LLP', email: 'talent@in.gt.com', primaryCity: 'Gurugram', region: 'NIRC', category: 'Top 10 Advisory' },
-  ];
+  return [];
 }
 
 function getCorrelationId(request: NextRequest): string {
@@ -65,20 +69,31 @@ function getCorrelationId(request: NextRequest): string {
   );
 }
 
+function unauthorizedResponse(correlationId: string, message = 'Authentication required. Please sign in or create an account.') {
+  return NextResponse.json(
+    {
+      success: false,
+      error: { code: 'UNAUTHORIZED', message },
+      meta: { correlationId, timestamp: new Date().toISOString() },
+    },
+    { status: 401, headers: { 'x-correlation-id': correlationId } }
+  );
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string[] }> }
 ) {
   const startTime = Date.now();
   const { slug } = await params;
-  const path = slug.join('/');
+  const routePath = slug.join('/');
   const { searchParams } = new URL(request.url);
   const correlationId = getCorrelationId(request);
 
-  logger.info('ServerlessAPI', `GET /api/v1/${path}`, { query: Object.fromEntries(searchParams.entries()) }, correlationId);
+  logger.info('ServerlessAPI', `GET /api/v1/${routePath}`, { query: Object.fromEntries(searchParams.entries()) }, correlationId);
 
-  // 1. Health check: /api/v1/health or /api/v1/health/ready
-  if (path === 'health' || path === 'health/ready') {
+  // 1. Public health check
+  if (routePath === 'health' || routePath === 'health/ready') {
     const latency = Date.now() - startTime;
     return NextResponse.json(
       {
@@ -96,8 +111,8 @@ export async function GET(
     );
   }
 
-  // 2. Verified Jobs search & filter: /api/v1/jobs
-  if (path === 'jobs') {
+  // 2. Verified Jobs directory: /api/v1/jobs
+  if (routePath === 'jobs') {
     const limit = parseInt(searchParams.get('limit') || '1500', 10);
     const search = searchParams.get('search')?.toLowerCase() || searchParams.get('query')?.toLowerCase() || '';
     const domain = searchParams.get('domain') || 'ALL';
@@ -118,9 +133,7 @@ export async function GET(
       filtered = filtered.filter((j) => j.caPathway === pathway);
     }
     if (city !== 'ALL') {
-      filtered = filtered.filter((j) =>
-        j.locationCity?.toLowerCase().includes(city.toLowerCase())
-      );
+      filtered = filtered.filter((j) => j.locationCity?.toLowerCase().includes(city.toLowerCase()));
     }
     if (channel !== 'ALL') {
       if (channel === 'ENTERPRISE_ONLY' || channel === 'ENTERPRISE') {
@@ -152,12 +165,74 @@ export async function GET(
     );
   }
 
-  // 3. Single job detail: /api/v1/jobs/:id
-  if (path.startsWith('jobs/') && slug.length === 2) {
+  // All remaining routes require an authenticated account session
+  const auth = authenticateRequest(request);
+  if (!auth) {
+    return unauthorizedResponse(correlationId);
+  }
+
+  // Auth /me session check
+  if (routePath === 'auth/me') {
+    const existing = await lookupUserRecord(auth.email, correlationId).catch(() => null);
+    return NextResponse.json(
+      {
+        success: true,
+        data: existing
+          ? {
+              id: existing.id,
+              email: existing.email,
+              firstName: existing.firstName,
+              lastName: existing.lastName,
+              role: existing.role,
+              workspaces: [
+                {
+                  id: existing.workspaceId,
+                  name: `${existing.firstName}'s Personal Workspace`,
+                  slug: `personal-${existing.id.slice(0, 8)}`,
+                  type: 'PERSONAL',
+                  role: 'OWNER',
+                  isDefault: true,
+                },
+              ],
+            }
+          : {
+              id: auth.userId,
+              email: auth.email,
+              firstName: auth.email.split('@')[0],
+              lastName: '',
+              role: auth.role,
+              workspaces: [
+                {
+                  id: auth.workspaceId,
+                  name: 'Personal Workspace',
+                  slug: `personal-${auth.userId.slice(0, 8)}`,
+                  type: 'PERSONAL',
+                  role: 'OWNER',
+                  isDefault: true,
+                },
+              ],
+            },
+        meta: { correlationId, timestamp: new Date().toISOString() },
+      },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // Saved jobs list
+  if (routePath === 'jobs/saved') {
+    const ids = Array.from(savedJobsByUser.get(auth.userId) || []);
+    const saved = ids.map((jobId) => ({ jobId }));
+    return NextResponse.json(
+      { success: true, data: saved, meta: { correlationId, timestamp: new Date().toISOString() } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // Single job detail: /api/v1/jobs/:id
+  if (routePath.startsWith('jobs/') && slug.length === 2) {
     const jobId = slug[1];
     const job = (jobsData as any[]).find((j) => j.id === jobId);
     if (!job) {
-      logger.warn('ServerlessAPI', `Job not found: ${jobId}`, undefined, correlationId);
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'Job not found' } },
         { status: 404, headers: { 'x-correlation-id': correlationId } }
@@ -169,85 +244,59 @@ export async function GET(
     );
   }
 
-  // 4. Candidate profile: /api/v1/career/profile (Authentic state, zero fake data)
-  if (path === 'career/profile') {
-    const userId = request.headers.get('x-user-id') || 'current-user';
-    const profile = candidateProfilesStore.get(userId) || null;
+  // Candidate profile: /api/v1/career/profile
+  if (routePath === 'career/profile') {
+    const profile = candidateProfilesStore.get(auth.userId) || null;
+    return NextResponse.json(
+      { success: true, data: profile, meta: { correlationId, timestamp: new Date().toISOString() } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
 
+  // Applications per user: /api/v1/applications
+  if (routePath === 'applications') {
+    const apps = applicationsByUser.get(auth.userId) || [];
+    return NextResponse.json(
+      { success: true, data: apps, total: apps.length, meta: { correlationId, timestamp: new Date().toISOString() } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // User resumes: /api/v1/resumes
+  if (routePath === 'resumes') {
+    const resumes = userResumesStore.get(auth.userId) || [];
+    return NextResponse.json(
+      { success: true, data: resumes, meta: { correlationId, timestamp: new Date().toISOString() } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // Notifications
+  if (routePath === 'notifications') {
     return NextResponse.json(
       {
         success: true,
-        data: profile,
+        data: { items: [], unreadCount: 0 },
         meta: { correlationId, timestamp: new Date().toISOString() },
       },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 5. Real submitted applications: /api/v1/applications
-  if (path === 'applications') {
+  // Mass Mailing GET endpoints (scoped by authenticated user)
+  if (routePath === 'mass-mailing/smtp-status') {
+    const saved = smtpConfigByUser.get(auth.userId);
     return NextResponse.json(
       {
         success: true,
-        data: applicationsStore,
-        total: applicationsStore.length,
-        meta: { correlationId, timestamp: new Date().toISOString() },
-      },
-      { headers: { 'x-correlation-id': correlationId } }
-    );
-  }
-
-  // 6. User resumes: /api/v1/resumes (Real store, empty by default until user creates one)
-  if (path === 'resumes') {
-    const userId = request.headers.get('x-user-id') || 'current-user';
-    const resumes = userResumesStore.get(userId) || [];
-
-    return NextResponse.json(
-      {
-        success: true,
-        data: resumes,
-        meta: { correlationId, timestamp: new Date().toISOString() },
-      },
-      { headers: { 'x-correlation-id': correlationId } }
-    );
-  }
-
-  // 7. System Notifications: /api/v1/notifications
-  if (path === 'notifications') {
-    return NextResponse.json(
-      {
-        success: true,
-        data: {
-          items: [
-            {
-              id: 'notif-system-01',
-              title: 'EZapply Multi-Domain Engine Active',
-              message: 'Verified openings across Tech, Data & AI, Product, Finance & CA, Consulting, and Legal ready for 1-click apply.',
-              isRead: false,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-          unreadCount: 1,
-        },
-        meta: { correlationId, timestamp: new Date().toISOString() },
-      },
-      { headers: { 'x-correlation-id': correlationId } }
-    );
-  }
-
-  // 7b. Mass Mailing GET endpoints (Vercel Serverless compatibility)
-  if (path === 'mass-mailing/smtp-status') {
-    return NextResponse.json(
-      {
-        success: true,
-        data: savedSmtpConfig
+        data: saved
           ? {
-              email: savedSmtpConfig.email,
-              maskedEmail: savedSmtpConfig.maskedEmail,
-              senderName: savedSmtpConfig.senderName,
-              host: savedSmtpConfig.host,
-              port: savedSmtpConfig.port,
-              isVerified: savedSmtpConfig.isVerified,
+              email: saved.email,
+              maskedEmail: saved.maskedEmail,
+              senderName: saved.senderName,
+              host: saved.host,
+              port: saved.port,
+              isVerified: saved.isVerified,
             }
           : { configured: false },
         meta: { correlationId },
@@ -256,7 +305,44 @@ export async function GET(
     );
   }
 
-  if (path === 'mass-mailing/targets') {
+  if (routePath === 'mass-mailing/quota') {
+    const profile = studentProfileByUser.get(auth.userId);
+    const isStudent = profile?.accountType === 'STUDENT';
+    const limit = isStudent ? 25 : 20;
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          accountType: isStudent ? 'STUDENT' : 'PROFESSIONAL',
+          dailyFreeLimit: limit,
+          dailyFreeRemaining: limit,
+          costPerEmailInr: isStudent ? 0.5 : 1,
+          paidCreditsInr: 0,
+        },
+        meta: { correlationId },
+      },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  if (routePath === 'mass-mailing/stats') {
+    const csvTargets = loadDirectoryTargets();
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          totalUniqueEmails: csvTargets.length,
+          csvUniqueEmails: csvTargets.length,
+          harvestedMultiDomainEmails: 0,
+          harvesterActive24x7: true,
+        },
+        meta: { correlationId },
+      },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  if (routePath === 'mass-mailing/targets') {
     const region = searchParams.get('region') || 'ALL';
     const city = searchParams.get('city') || 'ALL';
     const search = (searchParams.get('search') || '').toLowerCase();
@@ -268,50 +354,25 @@ export async function GET(
     if (search) list = list.filter((f) => f.firmName.toLowerCase().includes(search) || f.email.toLowerCase().includes(search));
 
     return NextResponse.json(
-      {
-        success: true,
-        data: { total: list.length, firms: list.slice(0, limit) },
-        meta: { correlationId },
-      },
+      { success: true, data: { total: list.length, firms: list.slice(0, limit) }, meta: { correlationId } },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 8. Practice Clients & Tasks: Clean authentic empty states (Zero fake client records)
-  if (path.startsWith('practice/')) {
-    if (path === 'practice/clients') {
-      return NextResponse.json(
-        {
-          success: true,
-          data: [],
-          total: 0,
-          meta: { correlationId, timestamp: new Date().toISOString() },
-        },
-        { headers: { 'x-correlation-id': correlationId } }
-      );
-    }
-    if (path === 'practice/tasks') {
-      return NextResponse.json(
-        {
-          success: true,
-          data: [],
-          total: 0,
-          meta: { correlationId, timestamp: new Date().toISOString() },
-        },
-        { headers: { 'x-correlation-id': correlationId } }
-      );
-    }
+  if (routePath === 'practice/clients' || routePath === 'practice/tasks') {
+    return NextResponse.json(
+      { success: true, data: [], total: 0, meta: { correlationId, timestamp: new Date().toISOString() } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
   }
 
-  // Fallback for unmapped GET routes
   return NextResponse.json(
     {
-      success: true,
-      data: null,
-      message: `Endpoint /api/v1/${path} ready for live persistence.`,
+      success: false,
+      error: { code: 'NOT_FOUND', message: `Endpoint /api/v1/${routePath} was not found.` },
       meta: { correlationId, timestamp: new Date().toISOString() },
     },
-    { headers: { 'x-correlation-id': correlationId } }
+    { status: 404, headers: { 'x-correlation-id': correlationId } }
   );
 }
 
@@ -319,9 +380,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string[] }> }
 ) {
-  const startTime = Date.now();
   const { slug } = await params;
-  const path = slug.join('/');
+  const routePath = slug.join('/');
   const correlationId = getCorrelationId(request);
 
   let body: any = {};
@@ -331,56 +391,158 @@ export async function POST(
     body = {};
   }
 
-  logger.info('ServerlessAPI', `POST /api/v1/${path}`, { action: path }, correlationId);
+  logger.info('ServerlessAPI', `POST /api/v1/${routePath}`, { action: routePath }, correlationId);
 
-  // 1. User Authentication / Sign-In Request (Email OTP via SMTP): /api/v1/auth/login or /api/v1/auth/request-otp
-  if (path === 'auth/login' || path === 'auth/request-otp' || path === 'auth/register') {
+  // 1. Register new account (requires valid email, firstName, lastName, 12+ char password)
+  if (routePath === 'auth/register') {
     const email = body.email?.trim().toLowerCase();
-    if (!email) {
-      logger.warn('Auth', 'Authentication request missing email address', undefined, correlationId);
+    const password = String(body.password || '');
+    const firstName = body.firstName?.trim();
+    const lastName = body.lastName?.trim();
+    const role = body.role || 'CANDIDATE';
+
+    if (!email || !firstName || !lastName) {
       return NextResponse.json(
         {
           success: false,
-          error: { code: 'BAD_REQUEST', message: 'A valid email address is required.' },
-          meta: { correlationId, timestamp: new Date().toISOString() },
+          error: { code: 'BAD_REQUEST', message: 'First name, last name, and a valid email address are required.' },
+          meta: { correlationId },
         },
         { status: 400, headers: { 'x-correlation-id': correlationId } }
       );
     }
 
-    const firstName = body.firstName?.trim();
-    const lastName = body.lastName?.trim();
-    const role = body.role || 'CANDIDATE';
-
-    logger.info('Auth', `Initiating Email OTP challenge via SMTP for ${email}`, { role }, correlationId);
-
-    const challenge = await createOtpChallenge(email, firstName, lastName, role, correlationId);
-
-    return NextResponse.json(
-      {
-        success: true,
-        data: {
-          requiresOtp: true,
-          challengeId: challenge.challengeId,
-          maskedEmail: challenge.maskedEmail,
-          expiresInSeconds: challenge.expiresInSeconds,
-          resendCooldownSeconds: challenge.resendCooldownSeconds,
-          deliveryNote: challenge.deliveryNote,
-          previewCode: challenge.previewCode,
+    if (password.length < 12) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'BAD_REQUEST', message: 'Password must be at least 12 characters long.' },
+          meta: { correlationId },
         },
-        meta: { correlationId, timestamp: new Date().toISOString() },
-      },
-      { headers: { 'x-correlation-id': correlationId } }
-    );
+        { status: 400, headers: { 'x-correlation-id': correlationId } }
+      );
+    }
+
+    try {
+      const existing = await lookupUserRecord(email, correlationId);
+      if (existing) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: 'CONFLICT', message: 'An account with this email already exists. Please sign in.' },
+            meta: { correlationId },
+          },
+          { status: 409, headers: { 'x-correlation-id': correlationId } }
+        );
+      }
+
+      const passwordHash = hashPassword(password);
+      const challenge = await createOtpChallenge(email, firstName, lastName, role, correlationId, {
+        hashedPassword: passwordHash,
+        isRegistration: true,
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            requiresOtp: true,
+            challengeId: challenge.challengeId,
+            maskedEmail: challenge.maskedEmail,
+            expiresInSeconds: challenge.expiresInSeconds,
+            resendCooldownSeconds: challenge.resendCooldownSeconds,
+            deliveryNote: challenge.deliveryNote,
+            ...(challenge.previewCode ? { previewCode: challenge.previewCode } : {}),
+          },
+          meta: { correlationId, timestamp: new Date().toISOString() },
+        },
+        { status: 201, headers: { 'x-correlation-id': correlationId } }
+      );
+    } catch (err: any) {
+      logger.error('Auth', `Registration failed for ${maskEmail(email)}: ${err.message}`, undefined, correlationId);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'SERVICE_UNAVAILABLE', message: err.message || 'Unable to send verification code.' },
+          meta: { correlationId },
+        },
+        { status: 503, headers: { 'x-correlation-id': correlationId } }
+      );
+    }
   }
 
-  // 2. Verify OTP & Persist to Database: /api/v1/auth/verify-otp
-  if (path === 'auth/verify-otp') {
+  // 2. Login: MUST verify existing registered account + password before dispatching OTP
+  if (routePath === 'auth/login') {
+    const email = body.email?.trim().toLowerCase();
+    const password = String(body.password || '');
+
+    if (!email || !password) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'BAD_REQUEST', message: 'Both email address and password are required to sign in.' },
+          meta: { correlationId },
+        },
+        { status: 400, headers: { 'x-correlation-id': correlationId } }
+      );
+    }
+
+    try {
+      const existing = await lookupUserRecord(email, correlationId);
+      if (!existing || !verifyPassword(password, existing.hashedPassword)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: 'UNAUTHORIZED', message: 'Invalid email or password.' },
+            meta: { correlationId },
+          },
+          { status: 401, headers: { 'x-correlation-id': correlationId } }
+        );
+      }
+
+      const challenge = await createOtpChallenge(
+        existing.email,
+        existing.firstName,
+        existing.lastName,
+        existing.role,
+        correlationId
+      );
+
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            requiresOtp: true,
+            challengeId: challenge.challengeId,
+            maskedEmail: challenge.maskedEmail,
+            expiresInSeconds: challenge.expiresInSeconds,
+            resendCooldownSeconds: challenge.resendCooldownSeconds,
+            deliveryNote: challenge.deliveryNote,
+            ...(challenge.previewCode ? { previewCode: challenge.previewCode } : {}),
+          },
+          meta: { correlationId, timestamp: new Date().toISOString() },
+        },
+        { headers: { 'x-correlation-id': correlationId } }
+      );
+    } catch (err: any) {
+      logger.error('Auth', `Login failed for ${maskEmail(email)}: ${err.message}`, undefined, correlationId);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'SERVICE_UNAVAILABLE', message: err.message || 'Authentication service unavailable.' },
+          meta: { correlationId },
+        },
+        { status: 503, headers: { 'x-correlation-id': correlationId } }
+      );
+    }
+  }
+
+  // 3. Verify OTP & Persist verified account
+  if (routePath === 'auth/verify-otp') {
     const challengeId = body.challengeId?.trim();
     const code = body.code?.trim();
 
     if (!challengeId || !code) {
-      logger.warn('Auth', 'Verify OTP request missing challengeId or code', undefined, correlationId);
       return NextResponse.json(
         {
           success: false,
@@ -404,92 +566,195 @@ export async function POST(
     }
 
     const challenge = verification.challenge;
+    try {
+      const { user, workspaceId } = await persistVerifiedUser(
+        challenge.email,
+        challenge.firstName,
+        challenge.lastName,
+        challenge.role,
+        correlationId,
+        challenge.hashedPassword
+      );
 
-    // SAVE USER TO DATABASE ("db me save ho user ki info")
-    logger.info('Auth', `Saving verified user to PostgreSQL database: ${challenge.email}`, undefined, correlationId);
-    const { user, workspaceId } = await persistVerifiedUser(
-      challenge.email,
-      challenge.firstName,
-      challenge.lastName,
-      challenge.role,
-      correlationId
-    );
+      const accessToken = generateJwtAccessToken(user, workspaceId);
+      const refreshToken = generateJwtRefreshToken(user, workspaceId);
 
-    const accessToken = generateJwtAccessToken(user, workspaceId);
-
-    logger.info('Auth', `Authentication successful for ${challenge.email}. Session established.`, { userId: user.id }, correlationId);
-
-    return NextResponse.json(
-      {
-        success: true,
-        data: {
-          accessToken,
-          defaultWorkspaceId: workspaceId,
-          user,
+      const res = NextResponse.json(
+        {
+          success: true,
+          data: {
+            accessToken,
+            refreshToken,
+            defaultWorkspaceId: workspaceId,
+            user,
+          },
+          meta: { correlationId, timestamp: new Date().toISOString() },
         },
-        meta: { correlationId, timestamp: new Date().toISOString() },
-      },
-      { headers: { 'x-correlation-id': correlationId } }
-    );
+        { headers: { 'x-correlation-id': correlationId } }
+      );
+
+      res.cookies.set('accessToken', accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 15 * 60,
+      });
+      res.cookies.set('refreshToken', refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        path: '/api/v1/auth',
+        maxAge: 7 * 24 * 60 * 60,
+      });
+
+      return res;
+    } catch (err: any) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'SERVICE_UNAVAILABLE', message: err.message || 'Failed to persist verified user.' },
+          meta: { correlationId },
+        },
+        { status: 503, headers: { 'x-correlation-id': correlationId } }
+      );
+    }
   }
 
-  // 3. Resend OTP Code: /api/v1/auth/resend-otp
-  if (path === 'auth/resend-otp') {
+  // 4. Resend OTP Code
+  if (routePath === 'auth/resend-otp') {
     const challengeId = body.challengeId?.trim();
     if (!challengeId) {
       return NextResponse.json(
         {
           success: false,
           error: { code: 'BAD_REQUEST', message: 'Challenge ID is required for resend.' },
-          meta: { correlationId, timestamp: new Date().toISOString() },
+          meta: { correlationId },
         },
         { status: 400, headers: { 'x-correlation-id': correlationId } }
       );
     }
 
-    const resend = await resendOtpChallenge(challengeId, correlationId);
-    if (!resend.success) {
+    try {
+      const resend = await resendOtpChallenge(challengeId, correlationId);
+      if (!resend.success) {
+        return NextResponse.json(
+          { success: false, error: { code: 'BAD_REQUEST', message: resend.error }, meta: { correlationId } },
+          { status: 400, headers: { 'x-correlation-id': correlationId } }
+        );
+      }
+
       return NextResponse.json(
         {
-          success: false,
-          error: { code: 'BAD_REQUEST', message: resend.error },
+          success: true,
+          data: {
+            message: resend.message,
+            expiresInSeconds: resend.expiresInSeconds,
+            resendCooldownSeconds: resend.resendCooldownSeconds,
+            deliveryNote: resend.deliveryNote,
+            ...(resend.previewCode ? { previewCode: resend.previewCode } : {}),
+          },
           meta: { correlationId, timestamp: new Date().toISOString() },
         },
-        { status: 400, headers: { 'x-correlation-id': correlationId } }
+        { headers: { 'x-correlation-id': correlationId } }
+      );
+    } catch (err: any) {
+      return NextResponse.json(
+        { success: false, error: { code: 'SERVICE_UNAVAILABLE', message: err.message }, meta: { correlationId } },
+        { status: 503, headers: { 'x-correlation-id': correlationId } }
       );
     }
+  }
 
+  // 5. Refresh Token
+  if (routePath === 'auth/refresh') {
+    const token = body.refreshToken || request.cookies.get('refreshToken')?.value || '';
+    const verified = token ? verifyJwtToken(token) : null;
+    if (!verified) {
+      return unauthorizedResponse(correlationId, 'Invalid or expired refresh token.');
+    }
+
+    const user = { id: verified.userId, email: verified.email, role: verified.role };
+    const accessToken = generateJwtAccessToken(user, verified.workspaceId);
+    const refreshToken = generateJwtRefreshToken(user, verified.workspaceId);
+
+    const res = NextResponse.json(
+      {
+        success: true,
+        data: { accessToken, refreshToken, defaultWorkspaceId: verified.workspaceId, user },
+        meta: { correlationId },
+      },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+    res.cookies.set('accessToken', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 15 * 60,
+    });
+    res.cookies.set('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/api/v1/auth',
+      maxAge: 7 * 24 * 60 * 60,
+    });
+    return res;
+  }
+
+  // 6. Logout
+  if (routePath === 'auth/logout') {
+    const res = NextResponse.json({ success: true, meta: { correlationId } }, { headers: { 'x-correlation-id': correlationId } });
+    res.cookies.delete('accessToken');
+    res.cookies.delete('refreshToken');
+    return res;
+  }
+
+  // All remaining POST routes strictly require authenticated user session
+  const auth = authenticateRequest(request);
+  if (!auth) {
+    return unauthorizedResponse(correlationId);
+  }
+
+  // Save Job: /api/v1/jobs/:id/save
+  if (routePath.startsWith('jobs/') && routePath.endsWith('/save')) {
+    const jobId = slug[1];
+    const set = savedJobsByUser.get(auth.userId) || new Set<string>();
+    set.add(jobId);
+    savedJobsByUser.set(auth.userId, set);
+    return NextResponse.json(
+      { success: true, message: 'Job saved successfully to your bookmarks.', meta: { correlationId } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // Report Job: /api/v1/jobs/:id/report
+  if (routePath.startsWith('jobs/') && routePath.endsWith('/report')) {
     return NextResponse.json(
       {
         success: true,
-        data: {
-          message: resend.message,
-          expiresInSeconds: resend.expiresInSeconds,
-          resendCooldownSeconds: resend.resendCooldownSeconds,
-          deliveryNote: resend.deliveryNote,
-          previewCode: resend.previewCode,
-        },
-        meta: { correlationId, timestamp: new Date().toISOString() },
+        data: { ticketRef: `MOD-${Date.now().toString(36).toUpperCase()}` },
+        meta: { correlationId },
       },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 4. Save Job: /api/v1/jobs/:id/save
-  if (path.startsWith('jobs/') && path.endsWith('/save')) {
-    const jobId = slug[1];
-    savedJobsStore.add(jobId);
-    logger.info('Jobs', `Job saved: ${jobId}`, undefined, correlationId);
+  // Job alerts preferences
+  if (routePath === 'jobs/alerts/preferences') {
     return NextResponse.json(
-      { success: true, message: 'Job saved successfully to candidate bookmarks.', meta: { correlationId } },
+      { success: true, data: { ...body, userId: auth.userId }, meta: { correlationId } },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 5. Submit Application: /api/v1/applications
-  if (path === 'applications') {
+  // Submit Application: /api/v1/applications
+  if (routePath === 'applications') {
+    const existingApps = applicationsByUser.get(auth.userId) || [];
     const newApp = {
       id: `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: auth.userId,
       jobId: body.jobId,
       status: body.status || 'APPLIED',
       appliedDate: new Date().toISOString().split('T')[0],
@@ -497,38 +762,35 @@ export async function POST(
       nextFollowUpDate: body.nextFollowUpDate || null,
       createdAt: new Date().toISOString(),
     };
-    applicationsStore.unshift(newApp);
-    logger.info('Applications', `Application submitted for job: ${body.jobId}`, { appId: newApp.id }, correlationId);
+    existingApps.unshift(newApp);
+    applicationsByUser.set(auth.userId, existingApps);
     return NextResponse.json(
       { success: true, data: newApp, meta: { correlationId, timestamp: new Date().toISOString() } },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 6. Save Candidate Profile: /api/v1/career/profile
-  if (path === 'career/profile') {
-    const userId = request.headers.get('x-user-id') || 'current-user';
+  // Save Candidate Profile: /api/v1/career/profile
+  if (routePath === 'career/profile') {
     const profile = {
       ...body,
-      id: body.id || `prof-${userId}`,
-      candidateProfileId: userId,
+      id: body.id || `prof-${auth.userId}`,
+      candidateProfileId: auth.userId,
       updatedAt: new Date().toISOString(),
     };
-    candidateProfilesStore.set(userId, profile);
-    logger.info('Profile', `Candidate profile updated for user: ${userId}`, undefined, correlationId);
+    candidateProfilesStore.set(auth.userId, profile);
     return NextResponse.json(
       { success: true, data: profile, meta: { correlationId, timestamp: new Date().toISOString() } },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 7. Save / Tailor Resume: /api/v1/resumes
-  if (path === 'resumes') {
-    const userId = request.headers.get('x-user-id') || 'current-user';
-    const existing = userResumesStore.get(userId) || [];
+  // Save / Tailor Resume: /api/v1/resumes
+  if (routePath === 'resumes') {
+    const existing = userResumesStore.get(auth.userId) || [];
     const newResume = {
       id: body.id || `res-${Date.now().toString(36)}`,
-      title: body.title || 'Chartered Accountant Resume',
+      title: body.title || 'Tailored Resume',
       targetPathway: body.targetPathway || 'AUDIT',
       isDefault: existing.length === 0,
       updatedAt: new Date().toISOString(),
@@ -543,21 +805,20 @@ export async function POST(
       ],
     };
     existing.unshift(newResume);
-    userResumesStore.set(userId, existing);
-    logger.info('Resumes', `Resume created: ${newResume.id}`, undefined, correlationId);
+    userResumesStore.set(auth.userId, existing);
     return NextResponse.json(
       { success: true, data: newResume, meta: { correlationId } },
       { headers: { 'x-correlation-id': correlationId } }
     );
   }
 
-  // 8. Refresh Scraped Feeds: /api/v1/jobs/sources/xml/sync
-  if (path === 'jobs/sources/xml/sync') {
+  // Refresh Scraped Feeds: /api/v1/jobs/sources/xml/sync or /api/v1/jobs/sources/sync
+  if (routePath === 'jobs/sources/xml/sync' || routePath === 'jobs/sources/sync') {
     const count = (jobsData as any[]).length;
-    logger.info('Scraper', `Manual feed sync completed. ${count} verified listings active.`, undefined, correlationId);
     return NextResponse.json(
       {
         success: true,
+        data: { totalIngested: count, totalDuplicates: 0, durationMs: 250 },
         message: 'Synchronized latest verified openings across all professional domains.',
         syncedCount: count,
         meta: { correlationId, timestamp: new Date().toISOString() },
@@ -566,13 +827,36 @@ export async function POST(
     );
   }
 
-  // 9. Mass Mailing POST endpoints (Serverless SMTP verify, save, and live cold outreach send)
-  if (path === 'mass-mailing/verify-smtp' || path === 'mass-mailing/save-smtp') {
+  if (routePath === 'mass-mailing/student-profile') {
+    studentProfileByUser.set(auth.userId, { ...body, userEmail: auth.email });
+    return NextResponse.json({ success: true, data: { saved: true }, meta: { correlationId } });
+  }
+
+  if (routePath === 'mass-mailing/bounce-reports') {
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          id: `bounce-${Date.now().toString(36)}`,
+          userEmail: auth.email,
+          failedEmails: Array.isArray(body.failedEmails) ? body.failedEmails : [],
+          reason: body.reason || 'Bounce reported',
+          status: 'PENDING_ADMIN_REVIEW',
+          createdAt: new Date().toISOString(),
+        },
+        meta: { correlationId },
+      },
+      { status: 201, headers: { 'x-correlation-id': correlationId } }
+    );
+  }
+
+  // Mass Mailing SMTP verify & save (per authenticated user)
+  if (routePath === 'mass-mailing/verify-smtp' || routePath === 'mass-mailing/save-smtp') {
     const email = (body.email || '').trim().toLowerCase();
     const pass = (body.appPassword || '').replace(/\s+/g, '').trim();
     const host = (body.host || 'smtp.gmail.com').trim();
     const port = Number(body.port || 587);
-    const senderName = (body.senderName || 'EZapply Candidate').trim();
+    const senderName = (body.senderName || auth.email.split('@')[0]).trim();
 
     if (!email || !pass) {
       return NextResponse.json(
@@ -590,26 +874,46 @@ export async function POST(
         connectionTimeout: 6000,
       });
       await transporter.verify();
-      savedSmtpConfig = { email, maskedEmail: maskEmail(email), senderName, host, port, isVerified: true, appPassword: pass };
+      smtpConfigByUser.set(auth.userId, {
+        email,
+        maskedEmail: maskEmail(email),
+        senderName,
+        host,
+        port,
+        isVerified: true,
+        appPassword: pass,
+      });
       return NextResponse.json(
         {
           success: true,
-          data: { verified: true, isVerified: true, email, maskedEmail: maskEmail(email), senderName, host, port, message: 'SMTP handshake verified successfully.' },
+          data: {
+            verified: true,
+            isVerified: true,
+            email,
+            maskedEmail: maskEmail(email),
+            senderName,
+            host,
+            port,
+            message: 'SMTP handshake verified successfully.',
+          },
           meta: { correlationId },
         },
         { headers: { 'x-correlation-id': correlationId } }
       );
     } catch (err: any) {
       return NextResponse.json(
-        { success: false, error: { code: 'SMTP_ERROR', message: err.message || 'SMTP verification failed. Verify your 16-letter App Password.' } },
+        {
+          success: false,
+          error: { code: 'SMTP_ERROR', message: err.message || 'SMTP verification failed. Verify your 16-letter App Password.' },
+        },
         { status: 400, headers: { 'x-correlation-id': correlationId } }
       );
     }
   }
 
-  if (path === 'mass-mailing/send') {
+  if (routePath === 'mass-mailing/send') {
     const recipients: any[] = Array.isArray(body.recipients) ? body.recipients : [];
-    const cfg = body.smtpConfig || savedSmtpConfig;
+    const cfg = body.smtpConfig || smtpConfigByUser.get(auth.userId);
     if (!cfg?.email || !cfg?.appPassword) {
       return NextResponse.json(
         { success: false, error: { code: 'BAD_REQUEST', message: 'Please verify your Gmail App Password before dispatching.' } },
@@ -628,7 +932,7 @@ export async function POST(
     const logs: any[] = [];
     let totalSent = 0;
     let totalFailed = 0;
-    const cap = Math.min(recipients.length, 25); // Safe serverless execution cap per batch
+    const cap = Math.min(recipients.length, 25);
 
     for (let i = 0; i < cap; i++) {
       const r = recipients[i];
@@ -685,14 +989,13 @@ export async function POST(
     );
   }
 
-  // Default fallback for POST
   return NextResponse.json(
     {
-      success: true,
-      data: { id: `item-${Date.now().toString(36)}`, ...body },
+      success: false,
+      error: { code: 'NOT_FOUND', message: `Endpoint /api/v1/${routePath} was not found.` },
       meta: { correlationId, timestamp: new Date().toISOString() },
     },
-    { headers: { 'x-correlation-id': correlationId } }
+    { status: 404, headers: { 'x-correlation-id': correlationId } }
   );
 }
 
@@ -701,15 +1004,18 @@ export async function DELETE(
   { params }: { params: Promise<{ slug: string[] }> }
 ) {
   const { slug } = await params;
-  const path = slug.join('/');
+  const routePath = slug.join('/');
   const correlationId = getCorrelationId(request);
 
-  logger.info('ServerlessAPI', `DELETE /api/v1/${path}`, undefined, correlationId);
+  const auth = authenticateRequest(request);
+  if (!auth) {
+    return unauthorizedResponse(correlationId);
+  }
 
-  // Unsave job: /api/v1/jobs/:id/save
-  if (path.startsWith('jobs/') && path.endsWith('/save')) {
+  if (routePath.startsWith('jobs/') && routePath.endsWith('/save')) {
     const jobId = slug[1];
-    savedJobsStore.delete(jobId);
+    const set = savedJobsByUser.get(auth.userId);
+    if (set) set.delete(jobId);
     return NextResponse.json(
       { success: true, message: 'Job unsaved successfully.', meta: { correlationId } },
       { headers: { 'x-correlation-id': correlationId } }
@@ -717,8 +1023,8 @@ export async function DELETE(
   }
 
   return NextResponse.json(
-    { success: true, message: 'Deleted successfully.', meta: { correlationId } },
-    { headers: { 'x-correlation-id': correlationId } }
+    { success: false, error: { code: 'NOT_FOUND', message: `Endpoint /api/v1/${routePath} was not found.` }, meta: { correlationId } },
+    { status: 404, headers: { 'x-correlation-id': correlationId } }
   );
 }
 
@@ -727,8 +1033,13 @@ export async function PATCH(
   { params }: { params: Promise<{ slug: string[] }> }
 ) {
   const { slug } = await params;
-  const path = slug.join('/');
+  const routePath = slug.join('/');
   const correlationId = getCorrelationId(request);
+
+  const auth = authenticateRequest(request);
+  if (!auth) {
+    return unauthorizedResponse(correlationId);
+  }
 
   let body: any = {};
   try {
@@ -737,10 +1048,21 @@ export async function PATCH(
     body = {};
   }
 
-  logger.info('ServerlessAPI', `PATCH /api/v1/${path}`, undefined, correlationId);
+  if (routePath.startsWith('applications/') && routePath.endsWith('/status')) {
+    const appId = slug[1];
+    const apps = applicationsByUser.get(auth.userId) || [];
+    const target = apps.find((a) => a.id === appId);
+    if (target) {
+      target.status = body.status || target.status;
+    }
+    return NextResponse.json(
+      { success: true, data: target || body, meta: { correlationId } },
+      { headers: { 'x-correlation-id': correlationId } }
+    );
+  }
 
   return NextResponse.json(
-    { success: true, data: body, meta: { correlationId } },
-    { headers: { 'x-correlation-id': correlationId } }
+    { success: false, error: { code: 'NOT_FOUND', message: `Endpoint /api/v1/${routePath} was not found.` }, meta: { correlationId } },
+    { status: 404, headers: { 'x-correlation-id': correlationId } }
   );
 }

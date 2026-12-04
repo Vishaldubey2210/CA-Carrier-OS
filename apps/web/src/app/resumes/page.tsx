@@ -16,6 +16,7 @@ import {
   Target,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { useAuth } from '@/context/AuthContext';
 
 const DOMAIN_PRESETS: Record<
   string,
@@ -85,16 +86,26 @@ const DOMAIN_PRESETS: Record<
 };
 
 export default function ResumeStudioPage() {
+  const { user } = useAuth();
   const [selectedDomain, setSelectedDomain] = useState<string>('TECH');
-  const [candidateName, setCandidateName] = useState('Aarav Mehta');
+  const [candidateName, setCandidateName] = useState(
+    user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : ''
+  );
   const [targetRoleTitle, setTargetRoleTitle] = useState('Senior Software Engineer');
-  const [targetCompany, setTargetCompany] = useState('Razorpay');
+  const [targetCompany, setTargetCompany] = useState('');
   const [jobDescription, setJobDescription] = useState(DOMAIN_PRESETS.TECH.sampleJd);
   const [resumeText, setResumeText] = useState(DOMAIN_PRESETS.TECH.sampleResume);
   const [tone, setTone] = useState<'CONCISE' | 'EXECUTIVE'>('CONCISE');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [savedVersions, setSavedVersions] = useState<any[]>([]);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      const name = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+      if (name) setCandidateName((prev) => prev || name);
+    }
+  }, [user]);
 
   useEffect(() => {
     apiClient
@@ -244,8 +255,8 @@ ${candidateName || 'Candidate'}`;
         setSavedVersions((prev) => [res.data, ...prev]);
         setSaveMessage('Saved tailored version to your EZapply workspace.');
       }
-    } catch {
-      setSaveMessage('Saved locally for this session.');
+    } catch (err: any) {
+      setSaveMessage(err?.message || 'Failed to save tailored version.');
     }
   };
 

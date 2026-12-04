@@ -115,6 +115,7 @@ export class JobsService {
         existing.opportunityType = job.opportunityType;
         existing.structuredRequirements = job.structuredRequirements;
         existing.caPathway = job.caPathway;
+        existing.postedAt = now.toISOString();
       }
     }
 

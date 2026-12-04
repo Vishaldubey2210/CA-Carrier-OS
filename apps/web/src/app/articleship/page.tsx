@@ -83,7 +83,10 @@ export default function ArticleshipPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await apiClient.get<JobDetail[]>('/jobs?limit=500');
+      const [res, savedRes] = await Promise.all([
+        apiClient.get<JobDetail[]>('/jobs?limit=500'),
+        apiClient.get<any[]>('/jobs/saved').catch(() => null),
+      ]);
       if (res.success && Array.isArray(res.data)) {
         const articleshipList = res.data.filter(
           (j) =>
@@ -97,6 +100,9 @@ export default function ArticleshipPage() {
         );
         setJobs(articleshipList.length > 0 ? articleshipList : res.data);
       }
+      if (savedRes?.success && Array.isArray(savedRes.data)) {
+        setSavedIds(new Set(savedRes.data.map((s: any) => s.jobId || s.id)));
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to fetch articleship openings.');
     } finally {
@@ -108,14 +114,30 @@ export default function ArticleshipPage() {
     loadArticleshipOpenings();
   }, []);
 
-  const toggleSave = (id: string, e: React.MouseEvent) => {
+  const toggleSave = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    const isCurrentlySaved = savedIds.has(id);
     setSavedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
+      if (isCurrentlySaved) next.delete(id);
       else next.add(id);
       return next;
     });
+    try {
+      if (isCurrentlySaved) {
+        await apiClient.delete(`/jobs/${id}/save`);
+      } else {
+        await apiClient.post(`/jobs/${id}/save`, { notes: 'Saved from Articleship Hub' });
+      }
+    } catch (err: any) {
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlySaved) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+      setErrorMsg(err?.message || 'Failed to update saved opportunity.');
+    }
   };
 
   const handleDirectApply = (url?: string | null) => {

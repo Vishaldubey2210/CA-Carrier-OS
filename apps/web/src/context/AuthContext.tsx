@@ -18,7 +18,6 @@ export interface LoginResult {
   expiresInSeconds?: number;
   resendCooldownSeconds?: number;
   deliveryNote?: string;
-  previewCode?: string;
   error?: string;
 }
 
@@ -34,7 +33,6 @@ interface AuthContextType {
     success: boolean;
     message?: string;
     deliveryNote?: string;
-    previewCode?: string;
     error?: string;
   }>;
   verifyEmail: (token: string) => Promise<{ success: boolean; message?: string; error?: string }>;
@@ -59,32 +57,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check local session state
-    try {
-      const storedUser = localStorage.getItem('ca_os_user');
-      const storedWorkspaces = localStorage.getItem('ca_os_workspaces');
-      const storedActiveWs = localStorage.getItem('ca_os_active_ws');
+    let active = true;
+    const clearStoredSession = () => {
+      localStorage.removeItem('ca_os_user');
+      localStorage.removeItem('ca_os_workspaces');
+      localStorage.removeItem('ca_os_active_ws');
+      localStorage.removeItem('ca_os_token');
+    };
 
-      if (storedUser) {
+    const validateSession = async () => {
+      try {
+        const storedUser = localStorage.getItem('ca_os_user');
+        const storedToken = localStorage.getItem('ca_os_token');
+        const storedWorkspaces = localStorage.getItem('ca_os_workspaces');
+        const storedActiveWs = localStorage.getItem('ca_os_active_ws');
+
+        if (!storedUser || !storedToken) {
+          clearStoredSession();
+          return;
+        }
+
         const parsed = JSON.parse(storedUser);
-        // Purge old mock / fake demo user session
-        if (parsed.id === 'usr-ca-candidate-001' || parsed.email === 'vishal.dubey@ca-student.org') {
-          localStorage.removeItem('ca_os_user');
-          localStorage.removeItem('ca_os_workspaces');
-          localStorage.removeItem('ca_os_active_ws');
-          localStorage.removeItem('ca_os_token');
-        } else {
-          setUser(parsed);
+        const meRes = await fetch('/api/v1/auth/me', {
+          headers: { Authorization: `Bearer ${storedToken}` },
+          credentials: 'include',
+        });
+
+        if (meRes.ok) {
+          const meJson = await meRes.json().catch(() => null);
+          const serverUser = meJson?.data || parsed;
+          if (!active) return;
+          setUser(serverUser);
           if (storedWorkspaces) setWorkspaces(JSON.parse(storedWorkspaces));
           if (storedActiveWs) setActiveWorkspace(JSON.parse(storedActiveWs));
-          logger.info('AuthContext', `Restored authenticated session for ${parsed.email}`, { userId: parsed.id });
+          logger.info('AuthContext', `Verified authenticated session for ${serverUser.email}`, { userId: serverUser.id });
+          return;
         }
+
+        // Try refresh token once before clearing
+        const refreshRes = await fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({}),
+        });
+
+        if (refreshRes.ok) {
+          const refreshJson = await refreshRes.json().catch(() => null);
+          const refreshedToken = refreshJson?.data?.accessToken;
+          if (refreshedToken && active) {
+            localStorage.setItem('ca_os_token', refreshedToken);
+            setUser(parsed);
+            if (storedWorkspaces) setWorkspaces(JSON.parse(storedWorkspaces));
+            if (storedActiveWs) setActiveWorkspace(JSON.parse(storedActiveWs));
+            return;
+          }
+        }
+
+        clearStoredSession();
+      } catch {
+        clearStoredSession();
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch {
-      // Fallback to unauthenticated state
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    validateSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   /**
@@ -97,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password: pass }),
       });
 
@@ -123,7 +165,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           expiresInSeconds: authData.expiresInSeconds,
           resendCooldownSeconds: authData.resendCooldownSeconds,
           deliveryNote: authData.deliveryNote,
-          previewCode: authData.previewCode,
         };
       }
 
@@ -171,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/v1/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ challengeId, code }),
       });
 
@@ -224,7 +266,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     success: boolean;
     message?: string;
     deliveryNote?: string;
-    previewCode?: string;
     error?: string;
   }> => {
     try {
@@ -245,7 +286,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         success: true,
         message: envelope?.data?.message || envelope?.message || 'Verification code resent.',
         deliveryNote: envelope?.data?.deliveryNote,
-        previewCode: envelope?.data?.previewCode,
       };
     } catch {
       return { success: false, error: 'Network error requesting fresh verification code.' };
@@ -289,6 +329,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/v1/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(data),
       });
 
@@ -314,7 +355,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           expiresInSeconds: authData.expiresInSeconds,
           resendCooldownSeconds: authData.resendCooldownSeconds,
           deliveryNote: authData.deliveryNote,
-          previewCode: authData.previewCode,
         };
       }
 
@@ -357,7 +397,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => {});
+      await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     } finally {
       setUser(null);
       setWorkspaces([]);
@@ -366,6 +406,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('ca_os_workspaces');
       localStorage.removeItem('ca_os_active_ws');
       localStorage.removeItem('ca_os_token');
+      localStorage.removeItem('ezapply_user_profile');
     }
   };
 

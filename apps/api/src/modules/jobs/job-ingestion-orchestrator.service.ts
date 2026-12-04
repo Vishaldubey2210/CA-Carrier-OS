@@ -415,6 +415,9 @@ export class JobIngestionOrchestratorService {
   }
 
   public saveJobsToDisk(jobs: JobDetail[]): void {
+    if (process.env.NODE_ENV === 'test') {
+      return;
+    }
     try {
       this.ensureStorageInitialized();
       const tempPath = `${this.storageFile}.tmp.${Date.now()}`;

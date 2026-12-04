@@ -23,9 +23,15 @@ export default function LoginPage() {
   const router = useRouter();
   const { login, verifyOtp, resendOtp, isLoading, isAuthenticated } = useAuth();
 
+  const getSafeReturnUrl = () => {
+    if (typeof window === 'undefined') return '/dashboard';
+    const raw = new URLSearchParams(window.location.search).get('returnUrl') || '';
+    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+  };
+
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.replace('/dashboard');
+      router.replace(getSafeReturnUrl());
     }
   }, [isLoading, isAuthenticated, router]);
 
@@ -40,7 +46,6 @@ export default function LoginPage() {
   const [challengeId, setChallengeId] = useState<string>('');
   const [maskedEmail, setMaskedEmail] = useState<string>('');
   const [deliveryNote, setDeliveryNote] = useState<string | null>(null);
-  const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
@@ -75,12 +80,12 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
 
-    if (!email) {
-      setError('Please provide your email address.');
+    if (!email || !password) {
+      setError('Please provide both your email address and password.');
       return;
     }
 
-    const res = await login(email, password || undefined);
+    const res = await login(email, password);
     if (!res.success) {
       setError(res.error || 'Authentication failed. Please verify your details.');
       return;
@@ -91,16 +96,10 @@ export default function LoginPage() {
       setMaskedEmail(res.maskedEmail || email);
       setResendCooldown(res.resendCooldownSeconds || 60);
       setDeliveryNote(res.deliveryNote || null);
-      if (res.previewCode) {
-        setPreviewCode(res.previewCode);
-        setOtpDigits(res.previewCode.split('').slice(0, 6));
-      } else {
-        setPreviewCode(null);
-      }
       setStep('OTP');
       setError(null);
     } else {
-      router.push('/dashboard');
+      router.push(getSafeReturnUrl());
     }
   };
 
@@ -152,7 +151,7 @@ export default function LoginPage() {
     setIsVerifying(false);
 
     if (res.success) {
-      router.push('/dashboard');
+      router.push(getSafeReturnUrl());
     } else {
       setError(res.error || 'Verification code failed. Please check the code and try again.');
     }
@@ -168,13 +167,7 @@ export default function LoginPage() {
       setResendCooldown(60);
       setResendSuccess(res.message || 'A fresh verification code has been dispatched.');
       setDeliveryNote(res.deliveryNote || null);
-      if (res.previewCode) {
-        setPreviewCode(res.previewCode);
-        setOtpDigits(res.previewCode.split('').slice(0, 6));
-      } else {
-        setPreviewCode(null);
-        setOtpDigits(['', '', '', '', '', '']);
-      }
+      setOtpDigits(['', '', '', '', '', '']);
       digitRefs[0]?.current?.focus();
     } else {
       setError(res.error || 'Failed to resend code. Please try again later.');
@@ -186,7 +179,6 @@ export default function LoginPage() {
     setError(null);
     setResendSuccess(null);
     setDeliveryNote(null);
-    setPreviewCode(null);
     setOtpDigits(['', '', '', '', '', '']);
   };
 
@@ -346,7 +338,7 @@ export default function LoginPage() {
                   htmlFor="password"
                   style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-secondary)' }}
                 >
-                  Password <span style={{ fontWeight: 400, color: 'var(--text-muted)', fontSize: '0.75rem' }}>(Optional for Email OTP)</span>
+                  Password
                 </label>
                 <Link
                   href="/forgot-password"
@@ -362,6 +354,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
+                  required
                   autoComplete="current-password"
                   style={{
                     width: '100%',
@@ -445,46 +438,6 @@ export default function LoginPage() {
               >
                 <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
                 <span>{deliveryNote}</span>
-              </div>
-            )}
-
-            {previewCode && (
-              <div
-                style={{
-                  padding: '0.625rem 0.875rem',
-                  borderRadius: '8px',
-                  background: 'rgba(2, 132, 199, 0.08)',
-                  border: '1px solid rgba(2, 132, 199, 0.25)',
-                  color: 'var(--brand-primary, #0284c7)',
-                  fontSize: '0.8125rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <ShieldCheck size={16} style={{ flexShrink: 0 }} />
-                  <span>
-                    Auto-filled Code: <strong style={{ fontFamily: 'monospace', letterSpacing: '0.1em' }}>{previewCode}</strong>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOtpDigits(previewCode.split('').slice(0, 6))}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--brand-primary, #0284c7)',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    padding: '0.2rem 0.4rem',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Fill
-                </button>
               </div>
             )}
 

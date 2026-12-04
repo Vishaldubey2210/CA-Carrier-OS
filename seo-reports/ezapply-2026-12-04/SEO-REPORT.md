@@ -1,6 +1,6 @@
 # EZapply SEO Audit & Redesign Report (2026-12-04)
 
-## 1. Lighthouse Mobile Snapshot (`http://localhost:3001/` — Next.js Dev Server)
+## 1. Lighthouse Mobile Snapshot (Next.js Dev Server — Port 3001)
 - **Performance:** 86–90 (FCP: `0.2s–0.4s`, LCP: `0.9s–1.5s`, CLS: `0`, Speed Index: `0.6s–0.8s`, TBT: `400ms–550ms` in unminified dev mode)
 - **Accessibility:** 98
 - **Best Practices:** 96

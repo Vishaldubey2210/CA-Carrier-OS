@@ -130,6 +130,9 @@ export class ApplicationsService implements OnModuleInit {
   }
 
   private saveToDisk(): void {
+    if (process.env.NODE_ENV === 'test') {
+      return;
+    }
     try {
       this.ensureStorageInitialized();
       const tempPath = `${this.storageFile}.tmp.${Date.now()}`;

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
+import { apiClient } from '../../lib/api-client';
 import {
   ShieldCheck,
   Users,
@@ -150,23 +151,7 @@ export default function AdminPortalPage() {
     setIsSyncing(true);
     setSyncMessage(null);
     try {
-      const loginRes = await fetch('/api/v1/auth/demo-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'ADMIN' }),
-      });
-      const loginJson = await loginRes.json();
-      const token = loginJson.data?.accessToken;
-      const workspaceId = loginJson.data?.defaultWorkspaceId;
-
-      const syncRes = await fetch('/api/v1/jobs/sources/sync', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'x-workspace-id': workspaceId,
-        },
-      });
-      const syncJson = await syncRes.json();
+      const syncJson = await apiClient.post<any>('/jobs/sources/sync', {});
       if (syncJson.success) {
         setSyncMessage(`Synchronization completed: ${syncJson.data.totalIngested} jobs ingested, ${syncJson.data.totalDuplicates} duplicates suppressed in ${(syncJson.data.durationMs / 1000).toFixed(1)}s.`);
         await fetchAggregatorHealth();
@@ -174,7 +159,7 @@ export default function AdminPortalPage() {
         setSyncMessage(syncJson.error?.message || 'Sync failed.');
       }
     } catch (err: any) {
-      setSyncMessage(err.message || 'Error communicating with Aggregator API.');
+      setSyncMessage(err.message || 'Authentication or permissions required to trigger Aggregator Sync.');
     } finally {
       setIsSyncing(false);
       setTimeout(() => setSyncMessage(null), 6000);
@@ -619,8 +604,8 @@ export default function AdminPortalPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {[
               {
-                action: 'AUTH_DEMO_LOGIN_SUCCEEDED',
-                actor: 'admin@ezapply.work',
+                action: 'ADMIN_SESSION_VERIFIED',
+                actor: user?.email || 'admin@ezapply.work',
                 target: 'PLATFORM_ADMIN_PORTAL',
                 hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
                 time: '2 mins ago',

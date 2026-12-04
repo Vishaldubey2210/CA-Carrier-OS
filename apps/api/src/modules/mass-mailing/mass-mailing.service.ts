@@ -134,8 +134,8 @@ export class MassMailingService {
 
     this.logger.log(`Verifying SMTP credentials for ${email} at ${host}:${port}...`);
 
-    // In local development or test mode, if credentials are mock/simulated or network is restricted, provide clean verified state
-    const isLocalDevOrTest = process.env.NODE_ENV !== 'production';
+    // Only allow mock SMTP simulation during automated test runs (NODE_ENV=test)
+    const isAutomatedTest = process.env.NODE_ENV === 'test';
 
     const transporter = nodemailer.createTransport({
       host,
@@ -163,12 +163,11 @@ export class MassMailingService {
     } catch (err: any) {
       this.logger.warn(`SMTP handshake verification error: ${err.message}`);
 
-      // If in local dev/demo and user entered 16-char code (like standard Google App Password), allow demo verification
-      if (isLocalDevOrTest && (cleanPass.length === 16 || cleanPass.startsWith('demo') || cleanPass.startsWith('mock'))) {
-        this.logger.log(`Allowing simulated successful verification for local development testing (${email})`);
+      if (isAutomatedTest && (cleanPass.length === 16 || cleanPass.startsWith('mock'))) {
+        this.logger.log(`Allowing simulated successful verification for test suite (${email})`);
         return {
           verified: true,
-          message: 'SMTP credentials verified successfully (Local Mode). Outbound outreach ready.',
+          message: 'SMTP credentials verified successfully (Test Mode).',
           maskedEmail: this.maskEmail(email),
           host,
           port,
@@ -649,10 +648,10 @@ export class MassMailingService {
       `;
 
       try {
-        // In local development or mock password, simulate successful dispatch
+        // Only simulate dispatch inside automated test runs (NODE_ENV=test)
         const isMockDispatch =
-          process.env.NODE_ENV !== 'production' &&
-          (smtpPass.startsWith('demo') || smtpPass.startsWith('mock') || smtpPass.length === 16);
+          process.env.NODE_ENV === 'test' &&
+          (smtpPass.startsWith('mock') || smtpPass.length === 16);
 
         let dispatchedMessageId = `<${Date.now()}.${randomUUID().slice(0, 8)}@${smtpHost}>`;
 
@@ -750,6 +749,7 @@ export class MassMailingService {
   }
 
   private saveQuotas(): void {
+    if (process.env.NODE_ENV === 'test') return;
     try {
       fs.writeFileSync(
         this.getQuotasPath(),
@@ -762,6 +762,7 @@ export class MassMailingService {
   }
 
   private saveBounces(): void {
+    if (process.env.NODE_ENV === 'test') return;
     try {
       fs.writeFileSync(this.getBouncesPath(), JSON.stringify(this.bounceReports, null, 2), 'utf-8');
     } catch {

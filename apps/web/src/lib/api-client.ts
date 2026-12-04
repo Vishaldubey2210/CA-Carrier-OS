@@ -133,12 +133,8 @@ class ApiClient {
     if (typeof window !== 'undefined') {
       try {
         const token = localStorage.getItem('ca_os_token');
-        const userStr = localStorage.getItem('ca_os_user');
         if (token && !defaultHeaders['Authorization'] && !defaultHeaders['authorization']) {
           defaultHeaders['Authorization'] = `Bearer ${token}`;
-        } else if (userStr) {
-          // Zero-token demo session fallback
-          defaultHeaders['x-demo-mode'] = 'true';
         }
         const activeWsStr = localStorage.getItem('ca_os_active_ws');
         if (activeWsStr && !defaultHeaders['x-workspace-id']) {
@@ -191,31 +187,40 @@ class ApiClient {
 
         if (!response.ok) {
           logApi('warn', `${method} ${url} returned ${response.status}`, { status: response.status, attempt, correlationId, durationMs: Date.now() - reqStartTime });
-          // Transparent 401 recovery for demo sessions: automatically acquire fresh demo token and retry once
-          if (response.status === 401 && attempt === 1 && typeof window !== 'undefined') {
+          // Attempt real token refresh once on 401 for non-auth endpoints
+          if (
+            response.status === 401 &&
+            attempt === 1 &&
+            typeof window !== 'undefined' &&
+            !url.includes('/api/v1/auth/')
+          ) {
             try {
-              const userStr = localStorage.getItem('ca_os_user');
-              const role = userStr ? JSON.parse(userStr)?.role : 'CANDIDATE';
-              const demoRes = await fetch('/api/v1/auth/demo-login', {
+              const refreshRes = await fetch('/api/v1/auth/refresh', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ role: role || 'CANDIDATE' }),
+                credentials: 'include',
+                body: JSON.stringify({}),
               });
-              if (demoRes.ok) {
-                const demoJson = await demoRes.json();
-                const newToken = demoJson.data?.accessToken;
-                const newWsId = demoJson.data?.defaultWorkspaceId;
+              if (refreshRes.ok) {
+                const refreshJson = await refreshRes.json();
+                const newToken = refreshJson.data?.accessToken;
+                const newWsId = refreshJson.data?.defaultWorkspaceId;
                 if (newToken) {
                   localStorage.setItem('ca_os_token', newToken);
                   defaultHeaders['Authorization'] = `Bearer ${newToken}`;
                   if (newWsId && !defaultHeaders['x-workspace-id']) {
                     defaultHeaders['x-workspace-id'] = newWsId;
                   }
-                  continue; // Retry request with fresh token
+                  continue; // Retry request with refreshed token
                 }
               }
+              // Refresh failed: clear invalid local session
+              localStorage.removeItem('ca_os_token');
+              localStorage.removeItem('ca_os_user');
+              localStorage.removeItem('ca_os_workspaces');
+              localStorage.removeItem('ca_os_active_ws');
             } catch {
-              // Proceed with standard error
+              // Proceed with standard 401 error
             }
           }
 

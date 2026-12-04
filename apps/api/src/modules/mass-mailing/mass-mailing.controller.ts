@@ -6,11 +6,12 @@ import {
   Body,
   Param,
   Query,
-  UsePipes,
-  ValidationPipe,
+  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { MassMailingService } from './mass-mailing.service.js';
 import { EmailVerifierService } from './email-verifier.service.js';
 import { IndiaDistrictCrawlerService } from './india-district-crawler.service.js';
@@ -27,6 +28,7 @@ import {
 } from '@ca-career-os/shared';
 
 @Controller('api/v1/mass-mailing')
+@UseGuards(JwtAuthGuard)
 export class MassMailingController {
   constructor(
     private readonly massMailingService: MassMailingService,
@@ -104,36 +106,48 @@ export class MassMailingController {
   }
 
   @Get('quota')
-  getQuota(@Query('email') email?: string): ApiResponse<any> {
-    return createSuccessResponse(this.massMailingService.getAccountQuota(email));
+  getQuota(@CurrentUser() user: any, @Query('email') email?: string): ApiResponse<any> {
+    return createSuccessResponse(this.massMailingService.getAccountQuota(email || user?.email));
   }
 
   @Post('student-profile')
   @HttpCode(HttpStatus.OK)
   saveStudentProfile(
+    @CurrentUser() user: any,
     @Body()
     body: {
-      userEmail: string;
+      userEmail?: string;
       accountType: 'STUDENT' | 'PROFESSIONAL';
       universityEmail?: string;
       studentIdCardUrl?: string;
     }
   ): ApiResponse<any> {
-    return createSuccessResponse(this.massMailingService.updateStudentProfile(body));
+    return createSuccessResponse(
+      this.massMailingService.updateStudentProfile({
+        ...body,
+        userEmail: user?.email || body.userEmail || '',
+      })
+    );
   }
 
   @Post('bounce-reports')
   @HttpCode(HttpStatus.CREATED)
   submitBounceReport(
+    @CurrentUser() user: any,
     @Body()
     body: {
-      userEmail: string;
+      userEmail?: string;
       failedEmails: string[];
       reason: string;
       screenshotDataUrl?: string;
     }
   ): ApiResponse<any> {
-    return createSuccessResponse(this.massMailingService.submitBounceReport(body));
+    return createSuccessResponse(
+      this.massMailingService.submitBounceReport({
+        ...body,
+        userEmail: user?.email || body.userEmail || '',
+      })
+    );
   }
 
   @Get('bounce-reports')
